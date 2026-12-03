@@ -1,4 +1,6 @@
 using Scalar.AspNetCore;
+using TimeTracker.Core.Abstractions;
+using TimeTracker.Core.Services;
 using TimeTracker.Infrastructure;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
@@ -8,6 +10,7 @@ WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllers();
 builder.Services.AddInfrastructure(
     builder.Configuration.GetConnectionString("Default")!);
+builder.Services.AddScoped<ISessionService, SessionService>();
 builder.Services.AddOpenApi();
 
 WebApplication app = builder.Build();
