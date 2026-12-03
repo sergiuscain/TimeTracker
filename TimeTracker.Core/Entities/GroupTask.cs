@@ -1,9 +1,13 @@
-﻿namespace TimeTracker.Core.Entities;
+﻿using System.Text.Json.Serialization;
+
+namespace TimeTracker.Core.Entities;
 
 public class GroupTask
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid GroupId { get; set; }
+
+    [JsonIgnore]
     public Group? Group { get; set; }
 
     /// <summary>Имя процесса в нижнем регистре, например "code", "docker".</summary>

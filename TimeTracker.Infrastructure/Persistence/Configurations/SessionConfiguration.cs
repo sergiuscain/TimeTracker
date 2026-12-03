@@ -16,6 +16,7 @@ public class SessionConfiguration : IEntityTypeConfiguration<Session>
          .WithMany()
          .HasForeignKey(x => x.GroupId)
          .OnDelete(DeleteBehavior.Restrict); // нельзя удалить группу, если есть сессии
+        b.Property(x => x.Id).ValueGeneratedNever();
 
         // Быстрый поиск активных сессий (GetActiveAsync)
         b.HasIndex(x => x.IsActive);

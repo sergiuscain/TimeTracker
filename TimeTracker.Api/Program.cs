@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
+using TimeTracker.Api.Middleware;
 using TimeTracker.Api.Workers;
 using TimeTracker.Core.Abstractions;
 using TimeTracker.Core.Services;
@@ -9,7 +10,6 @@ using TimeTracker.Infrastructure.Persistence;
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
-
 builder.Services.AddControllers();
 builder.Services.AddInfrastructure(
     builder.Configuration.GetConnectionString("Default")!);
@@ -30,13 +30,12 @@ if (app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 
 app.UseAuthorization();
-
+app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.MapControllers();
 
-// Применяем миграции при старте
 using (IServiceScope scope = app.Services.CreateScope())
 {
     AppDbContext db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    db.Database.Migrate();
+    db.Database.EnsureCreated();
 }
 app.Run();

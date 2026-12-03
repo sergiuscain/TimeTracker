@@ -11,6 +11,7 @@ public class GroupConfiguration : IEntityTypeConfiguration<Group>
         b.HasKey(x => x.Id);
         b.Property(x => x.Name).IsRequired().HasMaxLength(100);
         b.Property(x => x.Color).IsRequired().HasMaxLength(9);
+        b.Property(x => x.Id).ValueGeneratedNever();
 
         // Soft delete: удалённые группы по умолчанию не видны
         b.HasQueryFilter(x => !x.IsDeleted);

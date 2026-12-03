@@ -30,7 +30,7 @@ public class GroupService : IGroupService
 
     public async Task UpdateAsync(Guid id, string name, string color, CancellationToken ct = default)
     {
-        var group = await _repo.GetByIdAsync(id, ct)
+        Group group = await _repo.GetByIdAsync(id, ct)
             ?? throw new KeyNotFoundException($"Group {id} not found");
 
         group.Name = name.Trim();
@@ -41,7 +41,7 @@ public class GroupService : IGroupService
 
     public async Task DeleteAsync(Guid id, CancellationToken ct = default)
     {
-        var group = await _repo.GetByIdAsync(id, ct);
+        Group? group = await _repo.GetByIdAsync(id, ct);
         if (group is null) return;
 
         group.IsDeleted = true; // soft delete
@@ -55,10 +55,10 @@ public class GroupService : IGroupService
         if (string.IsNullOrWhiteSpace(processName))
             throw new ArgumentException("ProcessName is required", nameof(processName));
 
-        var group = await _repo.GetByIdAsync(groupId, ct)
+        Group group = await _repo.GetByIdAsync(groupId, ct)
             ?? throw new KeyNotFoundException($"Group {groupId} not found");
 
-        var normalized = processName.Trim().ToLowerInvariant();
+        string normalized = processName.Trim().ToLowerInvariant();
 
         if (group.Tasks.Any(t => t.ProcessName == normalized))
             throw new InvalidOperationException($"Process '{normalized}' already in group");
@@ -69,22 +69,20 @@ public class GroupService : IGroupService
             ProcessName = normalized,
             DisplayName = displayName.Trim()
         };
-        group.Tasks.Add(task);
-        _repo.Update(group);
+        group.Tasks.Add(task);   // EF сам пометит как Added
         await _repo.SaveChangesAsync(ct);
         return task;
     }
 
     public async Task RemoveTaskAsync(Guid groupId, Guid taskId, CancellationToken ct = default)
     {
-        var group = await _repo.GetByIdAsync(groupId, ct)
+        Group group = await _repo.GetByIdAsync(groupId, ct)
             ?? throw new KeyNotFoundException($"Group {groupId} not found");
 
-        var task = group.Tasks.FirstOrDefault(t => t.Id == taskId)
+        GroupTask task = group.Tasks.FirstOrDefault(t => t.Id == taskId)
             ?? throw new KeyNotFoundException($"Task {taskId} not found");
 
         group.Tasks.Remove(task);
-        _repo.Update(group);
         await _repo.SaveChangesAsync(ct);
     }
 }
