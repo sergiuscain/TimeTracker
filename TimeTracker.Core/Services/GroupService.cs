@@ -22,7 +22,7 @@ public class GroupService : IGroupService
         if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("Name is required", nameof(name));
 
-        Group group = new Group { Name = name.Trim(), Color = color };
+        Group group = new Group { Name = name.Trim(), Color = NormalizeColor(color) };
         await _repo.AddAsync(group, ct);
         await _repo.SaveChangesAsync(ct);
         return group;
@@ -34,7 +34,7 @@ public class GroupService : IGroupService
             ?? throw new KeyNotFoundException($"Group {id} not found");
 
         group.Name = name.Trim();
-        group.Color = color;
+        group.Color = NormalizeColor(color);
         _repo.Update(group);
         await _repo.SaveChangesAsync(ct);
     }
@@ -84,5 +84,16 @@ public class GroupService : IGroupService
 
         group.Tasks.Remove(task);
         await _repo.SaveChangesAsync(ct);
+    }
+
+    private static string NormalizeColor(string color)
+    {
+        if (string.IsNullOrWhiteSpace(color))
+            return "#808080";
+
+        string trimmed = color.Trim();
+        return System.Text.RegularExpressions.Regex.IsMatch(trimmed, "^#[0-9A-Fa-f]{6}$")
+            ? trimmed.ToLowerInvariant()
+            : "#808080";
     }
 }
