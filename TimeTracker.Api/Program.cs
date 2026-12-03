@@ -16,6 +16,13 @@ builder.Services.AddControllers()
         opts.JsonSerializerOptions.Converters.Add(
             new System.Text.Json.Serialization.JsonStringEnumConverter());
     });
+builder.Services.AddCors(opts =>
+{
+    opts.AddPolicy("Frontend", policy =>
+        policy.WithOrigins("http://localhost:3000", "http://localhost:5173")
+              .AllowAnyHeader()
+              .AllowAnyMethod());
+});
 builder.Services.AddInfrastructure(
     builder.Configuration.GetConnectionString("Default")!);
 builder.Services.AddScoped<ISessionService, SessionService>();
@@ -37,7 +44,7 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
     app.MapScalarApiReference();
 }
-
+app.UseCors("Frontend");
 app.UseHttpsRedirection();
 
 app.UseAuthorization();
