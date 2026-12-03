@@ -1,4 +1,5 @@
 <Solution>
+  <Project Path="TimeTracker.Api/TimeTracker.Api.csproj" />
   <Project Path="TimeTracker.Core/TimeTracker.Core.csproj" />
   <Project Path="TimeTracker.Infrastructure/TimeTracker.Infrastructure.csproj" />
 </Solution>
