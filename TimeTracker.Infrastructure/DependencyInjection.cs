@@ -15,6 +15,7 @@ public static class DependencyInjection
 
         services.AddScoped<IGroupRepository, Repositories.GroupRepository>();
         services.AddScoped<ISessionRepository, Repositories.SessionRepository>();
+        services.AddSingleton<IProcessWatcher, ProcessWatcher.WindowsProcessWatcher>();
 
         return services;
     }
