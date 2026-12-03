@@ -60,4 +60,10 @@ public class GroupsController : ControllerBase
         await _groups.RemoveTaskAsync(id, taskId, ct);
         return NoContent();
     }
+    [HttpGet("{id:guid}")]
+    public async Task<IActionResult> GetById(Guid id, CancellationToken ct)
+    {
+        Group? group = (await _groups.GetAllAsync(ct)).FirstOrDefault(g => g.Id == id);
+        return group is null ? NotFound() : Ok(group);
+    }
 }
