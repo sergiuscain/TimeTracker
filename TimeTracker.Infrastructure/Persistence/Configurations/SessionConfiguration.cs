@@ -26,7 +26,7 @@ public class SessionConfiguration : IEntityTypeConfiguration<Session>
 
         // Инвариант: одна активная сессия на группу
         b.HasIndex(x => x.GroupId)
-         .HasFilter("\"IsActive\" = 1")
-         .IsUnique();
+    .HasFilter("\"IsActive\" = true")
+    .IsUnique();
     }
 }
