@@ -15,6 +15,7 @@ builder.Services.AddInfrastructure(
     builder.Configuration.GetConnectionString("Default")!);
 builder.Services.AddScoped<ISessionService, SessionService>();
 builder.Services.AddHostedService<MonitoringWorker>();
+builder.Services.AddScoped<IGroupService, GroupService>();
 builder.Services.AddOpenApi();
 
 WebApplication app = builder.Build();
