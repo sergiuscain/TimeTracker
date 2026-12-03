@@ -8,6 +8,8 @@ Open-source трекер активности. Автоматически зас
 - WPF-клиент (в разработке)
 
 ## Запуск
-1. PostgreSQL: `docker run -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres`
-2. `dotnet run --project src/TimeTracker.Api`
-3. Scalar: https://localhost:7099/scalar
+1) Вам нужна база данных PostgreSQL.
+В Appsettings впишите свои данные строки подключения.
+Api доступно по адресу: Scalar: https://localhost:7099/scalar
+Чуть позже в докер закину всё это дело и компос файл сделаю для запуска всего вместе, включая фронт
+https://github.com/sergiuscain/TimeTrackerReact
