@@ -1,11 +1,13 @@
 using Scalar.AspNetCore;
+using TimeTracker.Infrastructure;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 
 builder.Services.AddControllers();
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
+builder.Services.AddInfrastructure(
+    builder.Configuration.GetConnectionString("Default")!);
 builder.Services.AddOpenApi();
 
 WebApplication app = builder.Build();
