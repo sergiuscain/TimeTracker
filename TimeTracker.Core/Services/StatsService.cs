@@ -21,12 +21,12 @@ public class StatsService : IStatsService
         (DateTime fromUtc, DateTime toUtc) = ResolveRange(query);
         IReadOnlyList<Session> sessions = await _sessions.GetRangeAsync(fromUtc, toUtc, query.GroupId, ct);
         IReadOnlyList<Group> groups = await _groups.GetAllAsync(ct);
-        var groupMap = groups.ToDictionary(g => g.Id, g => g);
+        Dictionary<Guid, Group> groupMap = groups.ToDictionary(g => g.Id, g => g);
 
         // По группам — суммарно за период
-        var totalByGroup = new Dictionary<Guid, long>();
+        Dictionary<Guid, long> totalByGroup = new Dictionary<Guid, long>();
         // По дням — разбивка
-        var byDay = new Dictionary<DateTime, Dictionary<Guid, long>>();
+        Dictionary<DateTime, Dictionary<Guid, long>> byDay = new Dictionary<DateTime, Dictionary<Guid, long>>();
 
         foreach (Session session in sessions)
         {
@@ -47,7 +47,7 @@ public class StatsService : IStatsService
             }
         }
 
-        var groupStats = totalByGroup
+        List<GroupStat> groupStats = totalByGroup
             .Where(kv => groupMap.ContainsKey(kv.Key))
             .Select(kv => new GroupStat(
                 kv.Key,
@@ -57,7 +57,7 @@ public class StatsService : IStatsService
             .OrderByDescending(g => g.TotalSeconds)
             .ToList();
 
-        var timeline = byDay
+        List<TimelinePoint> timeline = byDay
             .OrderBy(kv => kv.Key)
             .Select(kv => new TimelinePoint(kv.Key, kv.Value))
             .ToList();
@@ -82,7 +82,7 @@ public class StatsService : IStatsService
         {
             DateTime dayEnd = cursor.Date.AddDays(1);
             DateTime segmentEnd = end < dayEnd ? end : dayEnd;
-            var seconds = (long)(segmentEnd - cursor).TotalSeconds;
+            long seconds = (long)(segmentEnd - cursor).TotalSeconds;
 
             if (seconds > 0)
                 yield return (cursor.Date, seconds);
@@ -102,8 +102,13 @@ public class StatsService : IStatsService
         {
             StatsPeriod.Day => (now.Date, now.Date.AddDays(1)),
             StatsPeriod.Week => (now.Date.AddDays(-(int)now.DayOfWeek + (now.DayOfWeek == DayOfWeek.Sunday ? -6 : 1)), now.Date.AddDays(1)),
-            StatsPeriod.Month => (new DateTime(now.Year, now.Month, 1), new DateTime(now.Year, now.Month, 1).AddMonths(1)),
-            StatsPeriod.All => (DateTime.MinValue, now),
+            StatsPeriod.Month => (
+                DateTime.SpecifyKind(new DateTime(now.Year, now.Month, 1), DateTimeKind.Utc),
+                DateTime.SpecifyKind(new DateTime(now.Year, now.Month, 1).AddMonths(1), DateTimeKind.Utc)),
+            StatsPeriod.Year => (
+                DateTime.SpecifyKind(new DateTime(now.Year, 1, 1), DateTimeKind.Utc),
+                DateTime.SpecifyKind(new DateTime(now.Year + 1, 1, 1), DateTimeKind.Utc)),
+            StatsPeriod.All => (new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc), now),
             _ => (now.Date, now.Date.AddDays(1))
         };
     }
