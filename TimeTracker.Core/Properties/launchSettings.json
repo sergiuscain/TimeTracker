@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "TimeTracker.Core": {
+      "commandName": "Project",
+      "debugEngines": "managed-dotnet"
+    }
+  }
+}
