@@ -10,7 +10,12 @@ using TimeTracker.Infrastructure.Persistence;
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
-builder.Services.AddControllers();
+builder.Services.AddControllers()
+    .AddJsonOptions(opts =>
+    {
+        opts.JsonSerializerOptions.Converters.Add(
+            new System.Text.Json.Serialization.JsonStringEnumConverter());
+    });
 builder.Services.AddInfrastructure(
     builder.Configuration.GetConnectionString("Default")!);
 builder.Services.AddScoped<ISessionService, SessionService>();
@@ -18,6 +23,11 @@ builder.Services.AddHostedService<MonitoringWorker>();
 builder.Services.AddScoped<IGroupService, GroupService>();
 builder.Services.AddScoped<IStatsService, StatsService>();
 builder.Services.AddOpenApi();
+builder.Services.Configure<Microsoft.AspNetCore.Mvc.JsonOptions>(opts =>
+{
+    opts.JsonSerializerOptions.Converters.Add(
+        new System.Text.Json.Serialization.JsonStringEnumConverter());
+});
 
 WebApplication app = builder.Build();
 
