@@ -17,21 +17,40 @@ public class WindowsProcessWatcher : IProcessWatcher
                 return _cache;
 
             List<RunningProcess> result = new List<RunningProcess>();
-            foreach (Process p in Process.GetProcesses())
+
+            foreach (var p in Process.GetProcesses())
             {
                 try
                 {
-                    result.Add(new RunningProcess(
-                        p.ProcessName.ToLowerInvariant(),
-                        p.StartTime.ToUniversalTime()));
+                    var name = p.ProcessName.ToLowerInvariant();
+                    var startTime = p.StartTime.ToUniversalTime();
+
+                    // Пытаемся получить читаемое имя из описания exe
+                    string displayName = name;
+                    try
+                    {
+                        var fileDescription = p.MainModule?.FileVersionInfo?.FileDescription;
+                        if (!string.IsNullOrWhiteSpace(fileDescription))
+                            displayName = fileDescription;
+                    }
+                    catch
+                    {
+                        // MainModule может быть недоступен — оставляем имя процесса
+                    }
+
+                    result.Add(new RunningProcess(name, displayName, startTime));
                 }
                 catch { }
                 finally { p.Dispose(); }
             }
 
-            _cache = result;
+            // Схлопываем дубликаты по имени процесса
+            _cache = result
+                .DistinctBy(x => x.ProcessName)
+                .ToList();
+
             _cacheTime = DateTime.UtcNow;
-            return result;
+            return _cache;
         }
     }
 }

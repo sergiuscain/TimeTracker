@@ -18,8 +18,9 @@ public class ProcessesController : ControllerBase
     public IActionResult GetRunning()
     {
         var processes = _watcher.GetRunningProcesses()
-            .Select(p => new { p.ProcessName, p.StartTimeUtc })
-            .OrderBy(p => p.ProcessName)
+            .OrderByDescending(p => p.StartTimeUtc)
+            .ThenBy(p => p.ProcessName)
+            .Select(p => new { p.ProcessName, p.DisplayName, p.StartTimeUtc })
             .ToList();
         return Ok(processes);
     }

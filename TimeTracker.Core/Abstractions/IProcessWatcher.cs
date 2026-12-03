@@ -1,7 +1,7 @@
 ﻿namespace TimeTracker.Core.Abstractions;
 
 /// <summary>Один запущенный процесс, как его видит система.</summary>
-public record RunningProcess(string ProcessName, DateTime StartTimeUtc);
+public record RunningProcess(string ProcessName, string DisplayName, DateTime StartTimeUtc);
 
 public interface IProcessWatcher
 {
