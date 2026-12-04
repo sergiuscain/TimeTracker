@@ -362,3 +362,19 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# ============================================
+# React / Vite / Node.js
+# ============================================
+timetracker-web/node_modules/
+timetracker-web/dist/
+timetracker-web/.env
+timetracker-web/.env.local
+timetracker-web/.env.*.local
+timetracker-web/npm-debug.log*
+timetracker-web/yarn-debug.log*
+timetracker-web/yarn-error.log*
+timetracker-web/.pnpm-debug.log*
+
+# Tauri (будет нужен позже)
+src-tauri/target/
