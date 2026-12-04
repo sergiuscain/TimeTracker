@@ -2,7 +2,7 @@
 
 Нативное десктопное приложение для Windows, которое автоматически отслеживает, сколько времени вы проводите в разных программах, и группирует их по категориям.
 
-![Version](https://img.shields.io/badge/version-0.1.0-blue)
+![Version](https://img.shields.io/badge/version-1.1.0-blue)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-lightgrey)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
