@@ -1,0 +1,144 @@
+import { useEffect, useState } from "react";
+import { groupsApi, sessionsApi } from "@/api/endpoints";
+import type { Group, Session } from "@/api/types";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+
+function formatDateTime(iso: string): string {
+  return new Date(iso).toLocaleString("ru-RU", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function formatDuration(seconds: number): string {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = seconds % 60;
+  if (h > 0) return `${h}ч ${m}м`;
+  if (m > 0) return `${m}м ${s}с`;
+  return `${s}с`;
+}
+
+export function SessionsPage() {
+  const [sessions, setSessions] = useState<Session[]>([]);
+  const [groups, setGroups] = useState<Group[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  async function load() {
+    setLoading(true);
+    setError(null);
+    try {
+      const now = new Date();
+      const from = new Date(now);
+      from.setDate(from.getDate() - 30); // последние 30 дней
+      const [ss, gs] = await Promise.all([
+        sessionsApi.getRange(from.toISOString(), now.toISOString()),
+        groupsApi.getAll(),
+      ]);
+      setSessions(ss);
+      setGroups(gs);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Ошибка загрузки");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  async function handleDelete(id: string) {
+    if (!confirm("Удалить эту сессию?")) return;
+    try {
+      await sessionsApi.remove(id);
+      setSessions((prev) => prev.filter((s) => s.id !== id));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Ошибка удаления");
+    }
+  }
+
+  const groupMap = new Map(groups.map((g) => [g.id, g]));
+
+  if (loading) {
+    return <div className="p-8 text-gray-500">Загрузка...</div>;
+  }
+
+  return (
+    <div className="p-8 max-w-6xl mx-auto space-y-6">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-semibold">Сессии за 30 дней</h1>
+        <Button variant="outline" size="sm" onClick={load}>
+          Обновить
+        </Button>
+      </div>
+
+      {error && (
+        <div className="p-3 rounded-md bg-red-50 text-red-700 text-sm">{error}</div>
+      )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">
+            Всего: {sessions.length} сессий
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {sessions.length === 0 ? (
+            <p className="text-sm text-gray-500">Сессий за период нет</p>
+          ) : (
+            <div className="space-y-1">
+              {sessions.map((s) => {
+                const group = groupMap.get(s.groupId);
+                return (
+                  <div
+                    key={s.id}
+                    className={`flex items-center gap-4 px-3 py-2 rounded ${
+                      s.isActive ? "bg-accent text-accent-foreground" : "hover:bg-muted"
+                    }`}
+                  >
+                    <span
+                      className="w-3 h-3 rounded-full shrink-0"
+                      style={{ backgroundColor: group?.color ?? "#888" }}
+                    />
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-medium truncate">
+                        {group?.name ?? "Удалённая группа"}
+                      </div>
+                      <div className="text-xs text-gray-500">
+                        {formatDateTime(s.startedAt)} —{" "}
+                        {s.endedAt ? formatDateTime(s.endedAt) : "сейчас"}
+                      </div>
+                    </div>
+                    <span className="text-sm font-medium tabular-nums">
+                      {formatDuration(s.accumulatedSeconds)}
+                    </span>
+                    {s.isActive && (
+                      <span className="text-xs bg-primary text-primary-foreground px-2 py-0.5 rounded-full">
+                        активна
+                      </span>
+                    )}
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      onClick={() => handleDelete(s.id)}
+                      disabled={s.isActive}
+                      title={s.isActive ? "Нельзя удалить активную" : "Удалить"}
+                    >
+                      <span className="text-red-500 text-lg leading-none">×</span>
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
