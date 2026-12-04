@@ -112,4 +112,15 @@ public class StatsService : IStatsService
             _ => (now.Date, now.Date.AddDays(1))
         };
     }
+
+    /// <summary>
+    /// Возвращает диапазон с понедельника (00:00) по следующий понедельник (00:00).
+    /// </summary>
+    private static (DateTime, DateTime) GetWeekRange(DateTime now)
+    {
+        // Определяем, сколько дней нужно отнять, чтобы получить понедельник
+        int daysToMonday = now.DayOfWeek == DayOfWeek.Sunday ? 6 : (int)now.DayOfWeek - 1;
+        DateTime start = now.Date.AddDays(-daysToMonday);
+        return (start, start.AddDays(7));
+    }
 }
