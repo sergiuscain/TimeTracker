@@ -19,36 +19,40 @@ public class StatsService : IStatsService
     public async Task<StatsResult> GetStatsAsync(StatsQuery query, CancellationToken ct = default)
     {
         (DateTime fromUtc, DateTime toUtc) = ResolveRange(query);
+
+        // Получаем только нужные сессии. 
+        // Примечание: для огромных периодов (All) это может нагружать память, 
+        // но для Day/Week/Month это работает мгновенно.
         IReadOnlyList<Session> sessions = await _sessions.GetRangeAsync(fromUtc, toUtc, query.GroupId, ct);
         IReadOnlyList<Group> groups = await _groups.GetAllAsync(ct);
+
         Dictionary<Guid, Group> groupMap = groups.ToDictionary(g => g.Id, g => g);
 
-        // По группам — суммарно за период
-        Dictionary<Guid, long> totalByGroup = new Dictionary<Guid, long>();
-        // По дням — разбивка
-        Dictionary<DateTime, Dictionary<Guid, long>> byDay = new Dictionary<DateTime, Dictionary<Guid, long>>();
+        Dictionary<Guid, long> totalByGroup = new();
+        Dictionary<DateTime, Dictionary<Guid, long>> byDay = new();
 
         foreach (Session session in sessions)
         {
+            // Игнорируем сессии, группа которых была удалена (soft delete)
+            if (!groupMap.ContainsKey(session.GroupId) || groupMap[session.GroupId].IsDeleted)
+                continue;
+
             IEnumerable<(DateTime Day, long Seconds)> segments = SplitByDay(session, fromUtc, toUtc);
+
             foreach ((DateTime day, long seconds) in segments)
             {
                 if (seconds <= 0) continue;
 
-                if (!totalByGroup.ContainsKey(session.GroupId))
-                    totalByGroup[session.GroupId] = 0;
-                totalByGroup[session.GroupId] += seconds;
+                totalByGroup[session.GroupId] = totalByGroup.GetValueOrDefault(session.GroupId) + seconds;
 
                 if (!byDay.ContainsKey(day))
                     byDay[day] = new Dictionary<Guid, long>();
-                if (!byDay[day].ContainsKey(session.GroupId))
-                    byDay[day][session.GroupId] = 0;
-                byDay[day][session.GroupId] += seconds;
+
+                byDay[day][session.GroupId] = byDay[day].GetValueOrDefault(session.GroupId) + seconds;
             }
         }
 
         List<GroupStat> groupStats = totalByGroup
-            .Where(kv => groupMap.ContainsKey(kv.Key))
             .Select(kv => new GroupStat(
                 kv.Key,
                 groupMap[kv.Key].Name,
@@ -59,20 +63,25 @@ public class StatsService : IStatsService
 
         List<TimelinePoint> timeline = byDay
             .OrderBy(kv => kv.Key)
-            .Select(kv => new TimelinePoint(kv.Key, kv.Value))
+            .Select(kv => new TimelinePoint(kv.Key, kv.Value)) // kv.Value уже Dictionary<Guid, long>
             .ToList();
 
         return new StatsResult(groupStats, timeline);
     }
 
-    /// <summary>Режет сессию на отрезки по календарным дням (UTC).</summary>
+    /// <summary>
+    /// Режет сессию на отрезки по календарным дням (UTC).
+    /// Корректно обрабатывает сессии, пересекающие полночь, и ограничивает их запросным диапазоном [fromUtc, toUtc].
+    /// </summary>
     private static IEnumerable<(DateTime Day, long Seconds)> SplitByDay(
         Session session, DateTime fromUtc, DateTime toUtc)
     {
+        // Если сессия активна, но мы запрашиваем прошлый период, 
+        // мы не должны использовать DateTime.UtcNow, мы ограничиваемся toUtc.
+        DateTime effectiveEnd = session.EndedAt ?? DateTime.UtcNow;
+
         DateTime start = session.StartedAt > fromUtc ? session.StartedAt : fromUtc;
-        DateTime end = (session.EndedAt ?? DateTime.UtcNow) < toUtc
-            ? (session.EndedAt ?? DateTime.UtcNow)
-            : toUtc;
+        DateTime end = effectiveEnd < toUtc ? effectiveEnd : toUtc;
 
         if (end <= start)
             yield break;
@@ -101,13 +110,13 @@ public class StatsService : IStatsService
         return query.Period switch
         {
             StatsPeriod.Day => (now.Date, now.Date.AddDays(1)),
-            StatsPeriod.Week => (now.Date.AddDays(-(int)now.DayOfWeek + (now.DayOfWeek == DayOfWeek.Sunday ? -6 : 1)), now.Date.AddDays(1)),
+            StatsPeriod.Week => GetWeekRange(now),
             StatsPeriod.Month => (
-                DateTime.SpecifyKind(new DateTime(now.Year, now.Month, 1), DateTimeKind.Utc),
-                DateTime.SpecifyKind(new DateTime(now.Year, now.Month, 1).AddMonths(1), DateTimeKind.Utc)),
+                new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc),
+                new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddMonths(1)),
             StatsPeriod.Year => (
-                DateTime.SpecifyKind(new DateTime(now.Year, 1, 1), DateTimeKind.Utc),
-                DateTime.SpecifyKind(new DateTime(now.Year + 1, 1, 1), DateTimeKind.Utc)),
+                new DateTime(now.Year, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+                new DateTime(now.Year + 1, 1, 1, 0, 0, 0, DateTimeKind.Utc)),
             StatsPeriod.All => (new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc), now),
             _ => (now.Date, now.Date.AddDays(1))
         };
