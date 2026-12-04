@@ -56,14 +56,16 @@ pub fn run() {
                         }
                     }
                     "quit" => {
-                        // Убиваем бэкенд по PID
-                        if let Some(pid) = app.try_state::<u32>() {
-                            let _ = std::process::Command::new("taskkill")
-                                .args(["/PID", &pid.to_string(), "/F"])
-                                .output();
+                            // Убиваем бэкенд и закрываем приложение
+                            if let Some(pid) = app.try_state::<u32>() {
+                                let pid = *pid;
+                                // spawn() не ждёт завершения команды, в отличие от output()
+                                let _ = std::process::Command::new("taskkill")
+                                    .args(["/PID", &pid.to_string(), "/F"])
+                                    .spawn();
+                            }
+                            app.exit(0);
                         }
-                        app.exit(0);
-                    }
                     _ => {}
                 })
                 .on_tray_icon_event(|tray, event| {
