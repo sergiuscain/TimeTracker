@@ -1,4 +1,5 @@
 ﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using TimeTracker.Core.Abstractions;
 using TimeTracker.Core.Dtos;
 using TimeTracker.Core.Entities;
@@ -13,18 +14,22 @@ public class SessionService : ISessionService
     private readonly ILogger<SessionService> _logger;
 
     // 120 секунд ожидания перед закрытием сессии при неактивности
-    private readonly TimeSpan _gracePeriod = TimeSpan.FromSeconds(120);
+    private readonly TimeSpan _gracePeriod;
 
     public SessionService(
         IProcessWatcher watcher,
         IGroupRepository groups,
         ISessionRepository sessions,
-        ILogger<SessionService> logger)
+        ILogger<SessionService> logger,
+        IOptions<TimeTrackerOptions> options)
     {
         _watcher = watcher;
         _groups = groups;
         _sessions = sessions;
         _logger = logger;
+
+        // Инициализируем период из настроек (по умолчанию 120 сек)
+        _gracePeriod = TimeSpan.FromSeconds(options.Value.GracePeriodSeconds);
     }
 
     public async Task TickAsync(CancellationToken ct = default)

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
 using TimeTracker.Api.Middleware;
 using TimeTracker.Api.Workers;
+using TimeTracker.Core;
 using TimeTracker.Core.Abstractions;
 using TimeTracker.Core.Services;
 using TimeTracker.Infrastructure;
@@ -25,6 +26,8 @@ builder.Services.AddCors(opts =>
               .AllowAnyHeader()
               .AllowAnyMethod());
 });
+builder.Services.Configure<TimeTrackerOptions>(
+    builder.Configuration.GetSection("TimeTracker"));
 builder.Services.AddInfrastructure(
     builder.Configuration.GetConnectionString("Default")!);
 builder.Services.AddScoped<ISessionService, SessionService>();
