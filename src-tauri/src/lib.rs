@@ -3,28 +3,28 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     Manager,
 };
+use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_shell::ShellExt;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_autostart::init(
+            MacosLauncher::LaunchAgent,
+            Some(vec![]),
+        ))
         .setup(|app| {
-            // Запускаем .NET бэкенд как sidecar-процесс
+            // Запускаем .NET бэкенд
             let sidecar = app
                 .shell()
                 .sidecar("timetracker-api")
                 .expect("failed to create sidecar command");
 
-            let (mut rx, child) = sidecar
-                .spawn()
-                .expect("Failed to spawn sidecar");
-
-            // Сохраняем PID бэкенда, чтобы убить его при выходе
+            let (mut rx, child) = sidecar.spawn().expect("Failed to spawn sidecar");
             let backend_pid = child.pid();
             app.manage(backend_pid);
 
-            // Читаем вывод асинхронно
             tauri::async_runtime::spawn(async move {
                 while let Some(event) = rx.recv().await {
                     match event {
@@ -39,7 +39,7 @@ pub fn run() {
                 }
             });
 
-            // Создаём иконку в трее с контекстным меню
+            // Меню трея
             let show = MenuItem::with_id(app, "show", "Показать окно", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Выйти", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show, &quit])?;
@@ -56,16 +56,14 @@ pub fn run() {
                         }
                     }
                     "quit" => {
-                            // Убиваем бэкенд и закрываем приложение
-                            if let Some(pid) = app.try_state::<u32>() {
-                                let pid = *pid;
-                                // spawn() не ждёт завершения команды, в отличие от output()
-                                let _ = std::process::Command::new("taskkill")
-                                    .args(["/PID", &pid.to_string(), "/F"])
-                                    .spawn();
-                            }
-                            app.exit(0);
+                        if let Some(pid) = app.try_state::<u32>() {
+                            let pid = *pid;
+                            let _ = std::process::Command::new("taskkill")
+                                .args(["/PID", &pid.to_string(), "/F"])
+                                .spawn();
                         }
+                        app.exit(0);
+                    }
                     _ => {}
                 })
                 .on_tray_icon_event(|tray, event| {

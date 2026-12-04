@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Plus, X, RefreshCw, Pencil, Trash2, Check } from "lucide-react";
+import { AutoStartToggle } from "@/components/AutoStartToggle";
 
 const COLOR_PALETTE = [
     "#ef4444", "#dc2626", "#b91c1c", "#f97316", "#ea580c", "#c2410c",
@@ -70,8 +71,8 @@ function ColorPalettePicker({
                             title={color}
                             onClick={() => onChange(color)}
                             className={`w-7 h-7 rounded-full border-2 transition-transform hover:scale-110 ${selected
-                                    ? "border-foreground scale-110 shadow-md"
-                                    : "border-transparent"
+                                ? "border-foreground scale-110 shadow-md"
+                                : "border-transparent"
                                 }`}
                             style={{ backgroundColor: color }}
                         />
@@ -207,6 +208,7 @@ export function GroupsPage() {
             <div className="flex items-center justify-between">
                 <h1 className="text-2xl font-semibold">Группы и задачи</h1>
                 <div className="flex gap-2">
+                    <AutoStartToggle />
                     <Button
                         variant="outline"
                         size="sm"
