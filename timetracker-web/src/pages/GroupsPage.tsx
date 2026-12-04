@@ -6,10 +6,81 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Plus, X, RefreshCw, Pencil, Trash2, Check } from "lucide-react";
 
-const PRESET_COLORS = [
-    "#3b82f6", "#8b5cf6", "#ec4899", "#ef4444",
-    "#f59e0b", "#10b981", "#06b6d4", "#6b7280",
+const COLOR_PALETTE = [
+    "#ef4444", "#dc2626", "#b91c1c", "#f97316", "#ea580c", "#c2410c",
+    "#f59e0b", "#d97706", "#b45309", "#eab308", "#ca8a04", "#a16207",
+    "#84cc16", "#65a30d", "#4d7c0f", "#22c55e", "#16a34a", "#15803d",
+    "#10b981", "#059669", "#047857", "#14b8a6", "#0d9488", "#0f766e",
+    "#06b6d4", "#0891b2", "#0e7490", "#0ea5e9", "#0284c7", "#0369a1",
+    "#3b82f6", "#2563eb", "#1d4ed8", "#6366f1", "#4f46e5", "#4338ca",
+    "#8b5cf6", "#7c3aed", "#6d28d9", "#a855f7", "#9333ea", "#7e22ce",
+    "#d946ef", "#c026d3", "#a21caf", "#ec4899", "#db2777", "#be185d",
+    "#f43f5e", "#e11d48", "#be123c", "#fb7185", "#f472b6", "#c084fc",
+    "#78716c", "#57534e", "#44403c", "#64748b", "#475569", "#334155",
+    "#1e293b", "#0f172a", "#020617", "#e2e8f0", "#cbd5e1",
+    "#ffffff", "#000000",
 ];
+
+const HEX_RE = /^#[0-9a-fA-F]{6}$/;
+
+function ColorPalettePicker({
+    value,
+    onChange,
+}: {
+    value: string;
+    onChange: (val: string) => void;
+}) {
+    const [draft, setDraft] = useState(value);
+
+    useEffect(() => {
+        setDraft(value);
+    }, [value]);
+
+    function handleText(raw: string) {
+        const val = raw.startsWith("#") ? raw : `#${raw}`;
+        if (!/^#[0-9a-fA-F]{0,6}$/.test(val)) return;
+        setDraft(val);
+        if (HEX_RE.test(val)) onChange(val.toLowerCase());
+    }
+
+    return (
+        <div className="space-y-3">
+            <div className="flex items-center gap-3">
+                <span className="text-sm font-medium">Цвет:</span>
+                <div
+                    className="w-8 h-8 rounded-md border shadow-sm"
+                    style={{ backgroundColor: HEX_RE.test(draft) ? draft : value }}
+                />
+                <Input
+                    value={draft}
+                    onChange={(e) => handleText(e.target.value)}
+                    className="w-28 h-8 font-mono text-sm uppercase"
+                    maxLength={7}
+                    spellCheck={false}
+                />
+            </div>
+
+            <div className="grid grid-cols-8 gap-2 p-3 rounded-lg border bg-muted/40 w-fit">
+                {COLOR_PALETTE.map((color) => {
+                    const selected = value.toLowerCase() === color.toLowerCase();
+                    return (
+                        <button
+                            key={color}
+                            type="button"
+                            title={color}
+                            onClick={() => onChange(color)}
+                            className={`w-7 h-7 rounded-full border-2 transition-transform hover:scale-110 ${selected
+                                    ? "border-foreground scale-110 shadow-md"
+                                    : "border-transparent"
+                                }`}
+                            style={{ backgroundColor: color }}
+                        />
+                    );
+                })}
+            </div>
+        </div>
+    );
+}
 
 export function GroupsPage() {
     const [groups, setGroups] = useState<Group[]>([]);
@@ -21,11 +92,11 @@ export function GroupsPage() {
 
     const [creating, setCreating] = useState(false);
     const [newName, setNewName] = useState("");
-    const [newColor, setNewColor] = useState(PRESET_COLORS[0]);
+    const [newColor, setNewColor] = useState("#3b82f6");
 
     const [editingId, setEditingId] = useState<string | null>(null);
     const [editName, setEditName] = useState("");
-    const [editColor, setEditColor] = useState("");
+    const [editColor, setEditColor] = useState("#3b82f6");
 
     async function load(isRefresh = false) {
         if (isRefresh) setRefreshing(true);
@@ -34,10 +105,9 @@ export function GroupsPage() {
         try {
             const [gs, ps] = await Promise.all([
                 groupsApi.getAll(),
-                processesApi.getAll(), // <-- ИСПРАВЛЕНО: запрашиваем ВСЕ процессы
+                processesApi.getAll(),
             ]);
 
-            // Сортируем процессы по имени для удобства поиска
             const sortedProcesses = [...ps].sort((a, b) =>
                 a.displayName.localeCompare(b.displayName)
             );
@@ -66,7 +136,7 @@ export function GroupsPage() {
         try {
             const group = await groupsApi.create(name, newColor);
             setNewName("");
-            setNewColor(PRESET_COLORS[0]);
+            setNewColor("#3b82f6");
             setCreating(false);
             await load(true);
             setSelectedGroup(group);
@@ -107,7 +177,6 @@ export function GroupsPage() {
     async function handleAdd(processName: string, displayName: string) {
         if (!selectedGroup) return;
         try {
-            // Передаем и processName, и displayName для красоты
             await groupsApi.addTask(selectedGroup.id, processName, displayName);
             await load(true);
         } catch (e) {
@@ -130,7 +199,7 @@ export function GroupsPage() {
     );
 
     if (loading) {
-        return <div className="p-8 text-gray-500">Загрузка...</div>;
+        return <div className="p-8 text-muted-foreground">Загрузка...</div>;
     }
 
     return (
@@ -138,7 +207,12 @@ export function GroupsPage() {
             <div className="flex items-center justify-between">
                 <h1 className="text-2xl font-semibold">Группы и задачи</h1>
                 <div className="flex gap-2">
-                    <Button variant="outline" size="sm" onClick={() => load(true)} disabled={refreshing}>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => load(true)}
+                        disabled={refreshing}
+                    >
                         <RefreshCw className={`h-4 w-4 mr-2 ${refreshing ? "animate-spin" : ""}`} />
                         {refreshing ? "Обновление..." : "Обновить"}
                     </Button>
@@ -150,7 +224,9 @@ export function GroupsPage() {
             </div>
 
             {error && (
-                <div className="p-3 rounded-md bg-red-50 text-red-700 text-sm">{error}</div>
+                <div className="p-3 rounded-md bg-destructive/10 text-destructive text-sm">
+                    {error}
+                </div>
             )}
 
             {creating && (
@@ -158,7 +234,7 @@ export function GroupsPage() {
                     <CardHeader>
                         <CardTitle className="text-base">Новая группа</CardTitle>
                     </CardHeader>
-                    <CardContent className="space-y-3">
+                    <CardContent className="space-y-4">
                         <Input
                             placeholder="Название группы"
                             value={newName}
@@ -166,20 +242,8 @@ export function GroupsPage() {
                             onKeyDown={(e) => e.key === "Enter" && handleCreate()}
                             autoFocus
                         />
-                        <div className="flex items-center gap-2">
-                            <span className="text-sm text-gray-600">Цвет:</span>
-                            {PRESET_COLORS.map((c) => (
-                                <button
-                                    key={c}
-                                    type="button"
-                                    onClick={() => setNewColor(c)}
-                                    className={`w-7 h-7 rounded-full border-2 transition-transform ${newColor === c ? "border-gray-900 scale-110" : "border-transparent"
-                                        }`}
-                                    style={{ backgroundColor: c }}
-                                />
-                            ))}
-                        </div>
-                        <div className="flex gap-2">
+                        <ColorPalettePicker value={newColor} onChange={setNewColor} />
+                        <div className="flex gap-2 pt-2">
                             <Button size="sm" onClick={handleCreate} disabled={!newName.trim()}>
                                 Создать
                             </Button>
@@ -200,33 +264,25 @@ export function GroupsPage() {
 
             <div className="flex flex-wrap gap-2">
                 {groups.map((g) => (
-                    <div key={g.id} className="flex items-center">
+                    <div key={g.id} className={editingId === g.id ? "w-full" : ""}>
                         {editingId === g.id ? (
-                            <div className="flex items-center gap-2 p-2 border rounded-md bg-white">
-                                <Input
-                                    value={editName}
-                                    onChange={(e) => setEditName(e.target.value)}
-                                    className="h-8 w-40"
-                                    autoFocus
-                                />
-                                <div className="flex gap-1">
-                                    {PRESET_COLORS.map((c) => (
-                                        <button
-                                            key={c}
-                                            type="button"
-                                            onClick={() => setEditColor(c)}
-                                            className={`w-5 h-5 rounded-full border-2 ${editColor === c ? "border-gray-900" : "border-transparent"
-                                                }`}
-                                            style={{ backgroundColor: c }}
-                                        />
-                                    ))}
+                            <div className="w-full flex flex-col gap-3 p-3 border rounded-md bg-card text-card-foreground shadow-sm">
+                                <div className="flex items-center gap-2">
+                                    <Input
+                                        value={editName}
+                                        onChange={(e) => setEditName(e.target.value)}
+                                        onKeyDown={(e) => e.key === "Enter" && saveEdit(g)}
+                                        className="h-8 w-60"
+                                        autoFocus
+                                    />
+                                    <Button size="icon" variant="ghost" onClick={() => saveEdit(g)}>
+                                        <Check className="h-4 w-4 text-emerald-600" />
+                                    </Button>
+                                    <Button size="icon" variant="ghost" onClick={() => setEditingId(null)}>
+                                        <X className="h-4 w-4" />
+                                    </Button>
                                 </div>
-                                <Button size="icon" variant="ghost" onClick={() => saveEdit(g)}>
-                                    <Check className="h-4 w-4 text-emerald-600" />
-                                </Button>
-                                <Button size="icon" variant="ghost" onClick={() => setEditingId(null)}>
-                                    <X className="h-4 w-4" />
-                                </Button>
+                                <ColorPalettePicker value={editColor} onChange={setEditColor} />
                             </div>
                         ) : (
                             <div className="flex items-center gap-1">
@@ -235,25 +291,15 @@ export function GroupsPage() {
                                     onClick={() => setSelectedGroup(g)}
                                 >
                                     <span
-                                        className="w-2 h-2 rounded-full mr-2"
+                                        className="w-2.5 h-2.5 rounded-full mr-2 shadow-sm"
                                         style={{ backgroundColor: g.color }}
                                     />
                                     {g.name}
                                 </Button>
-                                <Button
-                                    size="icon"
-                                    variant="ghost"
-                                    onClick={() => startEdit(g)}
-                                    title="Редактировать"
-                                >
+                                <Button size="icon" variant="ghost" onClick={() => startEdit(g)} title="Редактировать">
                                     <Pencil className="h-3.5 w-3.5" />
                                 </Button>
-                                <Button
-                                    size="icon"
-                                    variant="ghost"
-                                    onClick={() => handleDelete(g)}
-                                    title="Удалить"
-                                >
+                                <Button size="icon" variant="ghost" onClick={() => handleDelete(g)} title="Удалить">
                                     <Trash2 className="h-3.5 w-3.5 text-red-500" />
                                 </Button>
                             </div>
@@ -261,7 +307,7 @@ export function GroupsPage() {
                     </div>
                 ))}
                 {groups.length === 0 && !creating && (
-                    <p className="text-sm text-gray-500">
+                    <p className="text-sm text-muted-foreground">
                         Групп пока нет. Нажми «Новая группа».
                     </p>
                 )}
@@ -277,7 +323,7 @@ export function GroupsPage() {
                             {available.map((p) => (
                                 <div
                                     key={p.processName}
-                                    className="flex items-center justify-between px-2 py-1.5 rounded hover:bg-gray-50"
+                                    className="flex items-center justify-between px-2 py-1.5 rounded hover:bg-accent"
                                 >
                                     <span className="text-sm truncate" title={p.displayName}>
                                         {p.displayName}
@@ -292,7 +338,7 @@ export function GroupsPage() {
                                 </div>
                             ))}
                             {available.length === 0 && (
-                                <p className="text-sm text-gray-500 py-2">
+                                <p className="text-sm text-muted-foreground py-2">
                                     Все процессы уже добавлены в эту группу.
                                 </p>
                             )}
@@ -311,7 +357,10 @@ export function GroupsPage() {
                                     key={t.id}
                                     className="flex items-center justify-between px-2 py-1.5 rounded bg-accent text-accent-foreground"
                                 >
-                                    <span className="font-mono text-sm truncate" title={t.displayName || t.processName}>
+                                    <span
+                                        className="font-mono text-sm truncate"
+                                        title={t.displayName || t.processName}
+                                    >
                                         {t.displayName || t.processName}
                                     </span>
                                     <Button size="icon" variant="ghost" onClick={() => handleRemove(t.id)}>
@@ -320,7 +369,7 @@ export function GroupsPage() {
                                 </div>
                             ))}
                             {selectedGroup.tasks.length === 0 && (
-                                <p className="text-sm text-gray-500 py-2">
+                                <p className="text-sm text-muted-foreground py-2">
                                     Пока пусто. Добавь процессы слева.
                                 </p>
                             )}
