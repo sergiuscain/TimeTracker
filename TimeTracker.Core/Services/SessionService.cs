@@ -12,6 +12,9 @@ public class SessionService : ISessionService
     private readonly ISessionRepository _sessions;
     private readonly ILogger<SessionService> _logger;
 
+    // 120 секунд ожидания перед закрытием сессии при неактивности
+    private readonly TimeSpan _gracePeriod = TimeSpan.FromSeconds(120);
+
     public SessionService(
         IProcessWatcher watcher,
         IGroupRepository groups,
@@ -37,12 +40,12 @@ public class SessionService : ISessionService
         HashSet<Guid> affectedGroupIds = affectedGroups.Select(g => g.Id).ToHashSet();
 
         IReadOnlyList<Session> activeSessions = await _sessions.GetActiveAsync(ct);
-        Dictionary<Guid, Session> activeByGroup = activeSessions.ToDictionary(s => s.GroupId);
 
-        // 1. Группа активна, сессии нет → стартуем
+        // 1. Группа активна, сессии нет → стартуем новую
         foreach (Group group in affectedGroups)
         {
-            if (activeByGroup.ContainsKey(group.Id))
+            bool hasActiveSession = activeSessions.Any(s => s.GroupId == group.Id);
+            if (hasActiveSession)
                 continue;
 
             Session session = new Session
@@ -56,32 +59,40 @@ public class SessionService : ISessionService
             _logger.LogInformation("Session started for group {Group} ({GroupId})", group.Name, group.Id);
         }
 
-        // 2. Группа активна, сессия есть → тикаем heartbeat
-        foreach (Group group in affectedGroups)
-        {
-            if (!activeByGroup.TryGetValue(group.Id, out Session? session))
-                continue;
+        // Перечитываем активные сессии, чтобы включить только что созданные
+        activeSessions = await _sessions.GetActiveAsync(ct);
 
-            long delta = (long)(now - session.LastHeartbeatAt).TotalSeconds;
-            if (delta > 0)
-            {
-                session.AccumulatedSeconds += delta;
-                session.LastHeartbeatAt = now;
-                _sessions.Update(session);
-            }
-        }
-
-        // 3. Группа неактивна, сессия активна → закрываем
+        // 2. Группа активна → тикаем heartbeat и накапливаем время
+        // (Если группа неактивна, мы просто ничего не делаем, время НЕ накапливается, но сессия не закрывается сразу)
         foreach (Session session in activeSessions)
         {
             if (affectedGroupIds.Contains(session.GroupId))
-                continue;
+            {
+                long delta = (long)(now - session.LastHeartbeatAt).TotalSeconds;
+                if (delta > 0)
+                {
+                    session.AccumulatedSeconds += delta;
+                    session.LastHeartbeatAt = now;
+                    _sessions.Update(session);
+                }
+            }
+        }
 
-            session.IsActive = false;
-            session.EndedAt = session.LastHeartbeatAt; // не now: точнее, если приложение проспало
-            _sessions.Update(session);
-            _logger.LogInformation("Session ended for group {GroupId}, {Seconds}s",
-                session.GroupId, session.AccumulatedSeconds);
+        // 3. Группа неактивна И прошло больше gracePeriod с последнего реального heartbeat → закрываем
+        foreach (Session session in activeSessions)
+        {
+            if (affectedGroupIds.Contains(session.GroupId))
+                continue; // Эта сессия сейчас активна, пропускаем
+
+            if ((now - session.LastHeartbeatAt) > _gracePeriod)
+            {
+                session.IsActive = false;
+                // Закрываем ровно на момент последнего реального действия, без накрутки!
+                session.EndedAt = session.LastHeartbeatAt;
+                _sessions.Update(session);
+                _logger.LogInformation("Session ended for group {GroupId} after grace period. Total: {Seconds}s",
+                    session.GroupId, session.AccumulatedSeconds);
+            }
         }
 
         await _sessions.SaveChangesAsync(ct);
@@ -89,6 +100,8 @@ public class SessionService : ISessionService
 
     public async Task RecoverAsync(CancellationToken ct = default)
     {
+        // Эта логика идеально ложится на новую концепцию: 
+        // если приложение упало, мы закроем все висящие сессии ровно на момент их последнего heartbeat.
         IReadOnlyList<Session> active = await _sessions.GetActiveAsync(ct);
         if (active.Count == 0)
             return;
@@ -96,7 +109,7 @@ public class SessionService : ISessionService
         foreach (Session session in active)
         {
             session.IsActive = false;
-            session.EndedAt = session.LastHeartbeatAt; // закрываем по последнему heartbeat, а не по now
+            session.EndedAt = session.LastHeartbeatAt;
             _sessions.Update(session);
             _logger.LogWarning("Recovered dangling session {SessionId} for group {GroupId}, ended at {EndedAt}",
                 session.Id, session.GroupId, session.LastHeartbeatAt);
