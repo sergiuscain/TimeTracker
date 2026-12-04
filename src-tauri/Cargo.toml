@@ -1,17 +1,17 @@
 [package]
-name = "app"
+name = "timetracker"
 version = "0.1.0"
-description = "A Tauri App"
-authors = ["you"]
-license = ""
-repository = ""
+description = "A modern, lightweight desktop time tracker for Windows"
+authors = ["sergiuscain"]
+license = "MIT"
+repository = "https://github.com/sergiuscain/TimeTracker"
 edition = "2024"
 rust-version = "1.92"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [lib]
-name = "app_lib"
+name = "timetracker"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

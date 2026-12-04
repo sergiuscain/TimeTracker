@@ -1,10 +1,12 @@
 ﻿namespace TimeTracker.Core.Abstractions;
 
-/// <summary>Один запущенный процесс, как его видит система.</summary>
 public record RunningProcess(string ProcessName, string DisplayName, DateTime StartTimeUtc);
 
 public interface IProcessWatcher
 {
-    /// <summary>Снимок текущих процессов. Имя нормализовано в нижний регистр.</summary>
+    /// <summary>Снимок текущего АКТИВНОГО окна. Работает мгновенно. Используется для трекинга.</summary>
     IReadOnlyCollection<RunningProcess> GetRunningProcesses();
+
+    /// <summary>Список ВСЕХ запущенных процессов. Работает медленнее. Используется только для UI.</summary>
+    IReadOnlyCollection<RunningProcess> GetAllProcesses();
 }

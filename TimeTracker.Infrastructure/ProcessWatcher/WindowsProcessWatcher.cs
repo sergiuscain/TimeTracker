@@ -73,4 +73,59 @@ public class WindowsProcessWatcher : IProcessWatcher
             return _cache;
         }
     }
+
+
+    public IReadOnlyCollection<RunningProcess> GetAllProcesses()
+    {
+        List<RunningProcess> result = new List<RunningProcess>();
+
+        foreach (Process p in System.Diagnostics.Process.GetProcesses())
+        {
+            try
+            {
+                // ОПТИМИЗАЦИЯ 1: Берем только процессы с графическим окном.
+                // Это мгновенно отсекает системный мусор (svchost, services, csrss и т.д.)
+                // и оставляет только реальные приложения (браузеры, IDE, игры, мессенджеры).
+                if (p.MainWindowHandle == IntPtr.Zero)
+                {
+                    p.Dispose();
+                    continue;
+                }
+
+                string name = p.ProcessName.ToLowerInvariant();
+                DateTime startTime = p.StartTime.ToUniversalTime();
+
+                string displayName = name;
+                try
+                {
+                    // Пытаемся получить красивое имя. Для GUI-приложений MainModule обычно доступен.
+                    string? fileDescription = p.MainModule?.FileVersionInfo?.FileDescription;
+                    if (!string.IsNullOrWhiteSpace(fileDescription))
+                    {
+                        displayName = fileDescription;
+                    }
+                }
+                catch
+                {
+                    // Если вдруг доступ запрещен, просто оставляем ProcessName
+                }
+
+                result.Add(new RunningProcess(name, displayName, startTime));
+            }
+            catch
+            {
+                // Процесс мог завершиться прямо во время итерации — просто игнорируем
+            }
+            finally
+            {
+                p.Dispose();
+            }
+        }
+
+        // Сортируем по красивому имени для удобства поиска на фронте
+        return result
+            .DistinctBy(x => x.ProcessName)
+            .OrderBy(x => x.DisplayName)
+            .ToList();
+    }
 }

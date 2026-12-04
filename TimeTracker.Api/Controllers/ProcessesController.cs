@@ -24,4 +24,13 @@ public class ProcessesController : ControllerBase
             .ToList();
         return Ok(processes);
     }
+
+    /// <summary>
+    /// Возвращает все процессы. Вызывать только при открытии модалки добавления процесса!
+    /// </summary>
+    [HttpGet("all")]
+    public IActionResult GetAll()
+    {
+        return Ok(_watcher.GetAllProcesses());
+    }
 }
