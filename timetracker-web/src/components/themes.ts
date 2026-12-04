@@ -1,13 +1,13 @@
 export const THEMES = [
-  { id: "dark-blue", label: "Тёмно-синяя" },
-  { id: "calm", label: "Спокойная" },
-  { id: "warm", label: "Тёплая" },
-  { id: "pastel", label: "Пастель" },
-  { id: "dusk", label: "Сумерки" },
-  { id: "dark-emerald", label: "Изумруд" },
-  { id: "earth", label: "Земля" },
-  { id: "harbor", label: "Гавань" },
-  { id: "caramel", label: "Карамель" },
+    { id: "midnight", label: "Midnight" },
+    { id: "dracula", label: "Dracula" },
+    { id: "tokyo", label: "Tokyo" },
+    { id: "monokai", label: "Monokai" },
+    { id: "gruvbox", label: "Gruvbox" },
+    { id: "synthwave", label: "Synthwave" },
+    { id: "nord", label: "Nord" },
+    { id: "paper", label: "Paper" },
+    { id: "ivory", label: "Ivory" },
 ] as const;
 
 export type ThemeName = (typeof THEMES)[number]["id"];

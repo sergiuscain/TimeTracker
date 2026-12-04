@@ -8,15 +8,15 @@ type ThemeContextType = {
 };
 
 const ThemeContext = createContext<ThemeContextType>({
-  theme: "calm",
-  setTheme: () => {},
+    theme: "midnight",
+    setTheme: () => { },
 });
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<ThemeName>(() => {
   const saved = localStorage.getItem("app-color-theme") as ThemeName | null;
   const valid = THEMES.some((t) => t.id === saved);
-  return valid && saved ? saved : "dark-blue";
+      return valid && saved ? saved : "midnight";
 });
 
   useEffect(() => {
