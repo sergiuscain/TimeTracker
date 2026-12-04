@@ -68,7 +68,8 @@
 ## Скриншоты
 <img width="1580" height="1098" alt="{DA955125-200D-4BAD-8B96-B88D7CC5EB89}" src="https://github.com/user-attachments/assets/fbb64261-d59d-41c9-8dcc-5469529d65cb" />
 <img width="1564" height="1134" alt="{4AFAD954-AEC9-468E-9082-F6AE4D394023}" src="https://github.com/user-attachments/assets/5617f7b0-e9cc-4350-86cb-c10e82bacd1e" />
-<img width="1563" height="1122" alt="{D362F8BA-2A08-45CC-8010-3E9C3F0EC124}" src="https://github.com/user-attachments/assets/4437e707-2a65-4ecf-9d46-142af7eccde1" />
+<img width="1636" height="1189" alt="{2765A3DA-D8ED-4EB2-A67B-B8F4C26812A5}" src="https://github.com/user-attachments/assets/63fb2279-0c7f-4cd2-955d-d1f06e8820a6" />
+
 <img width="1561" height="1133" alt="{72F405F6-7140-4BB8-AC85-1D1E946F18D4}" src="https://github.com/user-attachments/assets/982f75a5-984a-49fd-9879-50dbb43a2e8a" />
 <img width="1584" height="1135" alt="{C76C393C-6F1B-4C24-A252-BF230FA37581}" src="https://github.com/user-attachments/assets/e856cd8f-e44b-49a2-a746-f1dad35e4058" />
 <img width="1555" height="1121" alt="{0ED7CEDE-66C2-4E11-A1D5-C95A5270695D}" src="https://github.com/user-attachments/assets/7c78f314-2d8a-4173-bce3-f759769c1e60" />
