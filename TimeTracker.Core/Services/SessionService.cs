@@ -62,7 +62,7 @@ public class SessionService : ISessionService
             if (!activeByGroup.TryGetValue(group.Id, out Session? session))
                 continue;
 
-            var delta = (long)(now - session.LastHeartbeatAt).TotalSeconds;
+            long delta = (long)(now - session.LastHeartbeatAt).TotalSeconds;
             if (delta > 0)
             {
                 session.AccumulatedSeconds += delta;
