@@ -378,3 +378,5 @@ timetracker-web/.pnpm-debug.log*
 
 # Tauri (будет нужен позже)
 src-tauri/target/
+/TimeTracker.Api/timetracker.db-shm
+/TimeTracker.Api/timetracker.db-wal
