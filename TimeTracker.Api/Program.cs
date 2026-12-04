@@ -21,10 +21,10 @@ builder.Services.AddCors(opts =>
 {
     opts.AddPolicy("Frontend", policy =>
         policy.WithOrigins(
-                "http://localhost:5174",
-                "http://127.0.0.1:5174",
-                "tauri://localhost",          // Для продакшн-сборки Tauri
-                "http://tauri.localhost"      // Альтернативный протокол Tauri v2
+                "http://localhost:5173",   // Порт, на котором работает Vite (фронтенд)
+                "http://127.0.0.1:5173",
+                "tauri://localhost",        // Для продакшн-сборки Tauri
+                "http://tauri.localhost"    // Альтернативный протокол Tauri v2
               )
               .AllowAnyHeader()
               .AllowAnyMethod());

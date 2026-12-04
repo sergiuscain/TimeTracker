@@ -11,7 +11,7 @@ public static class DependencyInjection
         this IServiceCollection services, string connectionString)
     {
         services.AddDbContext<AppDbContext>(opts =>
-            opts.UseNpgsql(connectionString));
+            opts.UseSqlite(connectionString));
 
         services.AddScoped<IGroupRepository, Repositories.GroupRepository>();
         services.AddScoped<ISessionRepository, Repositories.SessionRepository>();
