@@ -380,3 +380,28 @@ timetracker-web/.pnpm-debug.log*
 src-tauri/target/
 /TimeTracker.Api/timetracker.db-shm
 /TimeTracker.Api/timetracker.db-wal
+
+
+# ============================================
+# Tauri & Rust
+# ============================================
+src-tauri/target/
+src-tauri/binaries/
+
+# ============================================
+# .NET Build Artifacts
+# ============================================
+TimeTracker.Api/bin/
+TimeTracker.Api/obj/
+TimeTracker.Core/bin/
+TimeTracker.Core/obj/
+TimeTracker.Infrastructure/bin/
+TimeTracker.Infrastructure/obj/
+
+# ============================================
+# Local Database (SQLite)
+# ============================================
+*.db
+*.db-shm
+*.db-wal
+timetracker.db
