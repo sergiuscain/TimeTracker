@@ -15,6 +15,7 @@ public interface ISessionRepository
     Task AddAsync(Session session, CancellationToken ct = default);
     void Update(Session session);
     void Remove(Session session);
+    Task DeleteAsync(Session session, CancellationToken ct = default);
 
     Task SaveChangesAsync(CancellationToken ct = default);
 }

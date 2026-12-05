@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
+using TimeTracker.Api;
 using TimeTracker.Api.Middleware;
 using TimeTracker.Api.Workers;
 using TimeTracker.Core;
@@ -8,7 +9,13 @@ using TimeTracker.Core.Services;
 using TimeTracker.Infrastructure;
 using TimeTracker.Infrastructure.Persistence;
 
+// Создаём конфиг пользователя и папку AppData\Roaming\TimeTracker
+string configPath = ConfigHelper.EnsureConfigExists();
+
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+
+// Добавляем внешний конфиг (переопределяет значения из appsettings.json)
+builder.Configuration.AddJsonFile(configPath, optional: true, reloadOnChange: true);
 
 // Add services to the container.
 builder.Services.AddControllers()
@@ -27,22 +34,24 @@ builder.Services.AddCors(opts =>
             origin.StartsWith("http://tauri.localhost"))
         .AllowAnyHeader()
         .AllowAnyMethod()
-        .AllowCredentials()); // Важно для некоторых запросов
+        .AllowCredentials());
 });
 builder.Services.Configure<TimeTrackerOptions>(
     builder.Configuration.GetSection("TimeTracker"));
-// 1. Определяем безопасную папку для базы данных (AppData\Roaming\TimeTracker)
-string appDataPath = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-string dbFolder = Path.Combine(appDataPath, "TimeTracker");
 
-// 2. Создаем папку, если её нет (это не вызовет ошибку, если она уже есть)
-Directory.CreateDirectory(dbFolder);
+// Получаем connection string из конфига
+string connectionString = builder.Configuration.GetConnectionString("Default")
+    ?? "Data Source=timetracker.db";
 
-// 3. Формируем полный путь к файлу БД
-string dbPath = Path.Combine(dbFolder, "timetracker.db");
-string connectionString = $"Data Source={dbPath}";
+// Если путь относительный — резолвим в AppData\Roaming\TimeTracker
+string dbFileName = connectionString.Replace("Data Source=", "").Trim();
+if (!Path.IsPathRooted(dbFileName))
+{
+    string appDataPath = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+    string appFolder = Path.Combine(appDataPath, "TimeTracker");
+    connectionString = $"Data Source={Path.Combine(appFolder, dbFileName)}";
+}
 
-// 4. Передаем этот путь в инфраструктуру
 builder.Services.AddInfrastructure(connectionString);
 builder.Services.AddScoped<ISessionService, SessionService>();
 builder.Services.AddHostedService<MonitoringWorker>();
@@ -57,7 +66,6 @@ builder.Services.Configure<Microsoft.AspNetCore.Mvc.JsonOptions>(opts =>
 
 WebApplication app = builder.Build();
 
-// Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
@@ -65,7 +73,6 @@ if (app.Environment.IsDevelopment())
 }
 app.UseCors("Frontend");
 app.UseHttpsRedirection();
-
 app.UseAuthorization();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.MapControllers();

@@ -59,4 +59,10 @@ public class SessionRepository : ISessionRepository
     {
         return _db.SaveChangesAsync(ct);
     }
+
+    public Task DeleteAsync(Session session, CancellationToken ct = default)
+    {
+        _db.Sessions.Remove(session);
+        return Task.CompletedTask;
+    }
 }

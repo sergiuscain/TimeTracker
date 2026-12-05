@@ -13,8 +13,9 @@ public class SessionService : ISessionService
     private readonly ISessionRepository _sessions;
     private readonly ILogger<SessionService> _logger;
 
-    // 120 секунд ожидания перед закрытием сессии при неактивности
+
     private readonly TimeSpan _gracePeriod;
+    private readonly int _minSessionDurationSeconds;
 
     public SessionService(
         IProcessWatcher watcher,
@@ -28,8 +29,8 @@ public class SessionService : ISessionService
         _sessions = sessions;
         _logger = logger;
 
-        // Инициализируем период из настроек (по умолчанию 120 сек)
         _gracePeriod = TimeSpan.FromSeconds(options.Value.GracePeriodSeconds);
+        _minSessionDurationSeconds = options.Value.MinSessionDurationSeconds;
     }
 
     public async Task TickAsync(CancellationToken ct = default)
@@ -91,12 +92,23 @@ public class SessionService : ISessionService
 
             if ((now - session.LastHeartbeatAt) > _gracePeriod)
             {
-                session.IsActive = false;
                 // Закрываем ровно на момент последнего реального действия, без накрутки!
                 session.EndedAt = session.LastHeartbeatAt;
-                _sessions.Update(session);
-                _logger.LogInformation("Session ended for group {GroupId} after grace period. Total: {Seconds}s",
-                    session.GroupId, session.AccumulatedSeconds);
+
+                // Если сессия слишком короткая — удаляем вместо сохранения
+                if (session.AccumulatedSeconds < _minSessionDurationSeconds)
+                {
+                    await _sessions.DeleteAsync(session, ct);
+                    _logger.LogInformation("Session deleted for group {GroupId}: too short ({Seconds}s < {Min}s)",
+                        session.GroupId, session.AccumulatedSeconds, _minSessionDurationSeconds);
+                }
+                else
+                {
+                    session.IsActive = false;
+                    _sessions.Update(session);
+                    _logger.LogInformation("Session ended for group {GroupId}. Total: {Seconds}s",
+                        session.GroupId, session.AccumulatedSeconds);
+                }
             }
         }
 
