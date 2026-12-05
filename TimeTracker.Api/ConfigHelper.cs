@@ -19,7 +19,7 @@ public static class ConfigHelper
               },
               "TimeTracker": {
                 "GracePeriodSeconds": 120,
-                "MinSessionDurationSeconds": 10
+                "MinSessionDurationSeconds": 120
               }
             }
             """;
