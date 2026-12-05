@@ -75,6 +75,7 @@
 ## ⚙️ Настройки
 
 После первого запуска приложения в папке `C:\Users\<имя>\AppData\Roaming\TimeTracker\` создаётся файл `config.json`. В нём можно изменить следующие параметры:
+<img width="918" height="383" alt="{124F7EA4-3069-4386-A631-9273E0B0E281}" src="https://github.com/user-attachments/assets/7ecbd6f2-3379-4df3-acfc-e9c0d99abd37" />
 
 ### ConnectionStrings.Default
 
