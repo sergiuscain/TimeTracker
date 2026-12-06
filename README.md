@@ -66,11 +66,12 @@
 - Делаете выводы (например: «Надо бы больше над проектами работать, а не играть сутками»).
 
 ## Скриншоты
-<img width="1580" height="1098" alt="{DA955125-200D-4BAD-8B96-B88D7CC5EB89}" src="https://github.com/user-attachments/assets/fbb64261-d59d-41c9-8dcc-5469529d65cb" />
-<img width="1564" height="1134" alt="{4AFAD954-AEC9-468E-9082-F6AE4D394023}" src="https://github.com/user-attachments/assets/5617f7b0-e9cc-4350-86cb-c10e82bacd1e" />
-<img width="1636" height="1189" alt="{2765A3DA-D8ED-4EB2-A67B-B8F4C26812A5}" src="https://github.com/user-attachments/assets/63fb2279-0c7f-4cd2-955d-d1f06e8820a6" />
-<img width="1584" height="1135" alt="{C76C393C-6F1B-4C24-A252-BF230FA37581}" src="https://github.com/user-attachments/assets/e856cd8f-e44b-49a2-a746-f1dad35e4058" />
-<img width="1555" height="1121" alt="{0ED7CEDE-66C2-4E11-A1D5-C95A5270695D}" src="https://github.com/user-attachments/assets/7c78f314-2d8a-4173-bce3-f759769c1e60" />
+<img width="1562" height="1212" alt="{084163F9-0206-44B2-8609-8F6BE1350035}" src="https://github.com/user-attachments/assets/fdff9a7e-58e4-4053-978e-cc59212f1b66" />
+<img width="1587" height="1228" alt="{967B5303-3DB0-4608-8D1C-4DBE4740FF6F}" src="https://github.com/user-attachments/assets/8c8721cc-e57d-4072-af03-5036a01e29ab" />
+<img width="1580" height="1207" alt="{247EF680-BC01-4E58-B745-25EC20829360}" src="https://github.com/user-attachments/assets/0b2c22dc-7175-4532-8d68-0df07b3a5def" />
+<img width="1598" height="1230" alt="{3686D3AD-7D07-405E-A457-4D75EEEDDE11}" src="https://github.com/user-attachments/assets/f919f4c2-a40f-432c-9f12-f5bdade9976b" />
+<img width="1589" height="1209" alt="{72137AE9-4928-49BF-9A3A-9BBD86A8DC09}" src="https://github.com/user-attachments/assets/f9016004-3c51-462f-9829-c3c84a7bbce5" />
+
 
 ## ⚙️ Настройки
 
