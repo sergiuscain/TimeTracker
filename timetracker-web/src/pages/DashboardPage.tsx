@@ -8,6 +8,7 @@ import type { StatsResult } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { WeeklyReview } from "@/components/WeeklyReview";
 
 type Period = "Day" | "Week" | "Month" | "Year" | "All";
 
@@ -76,6 +77,7 @@ export function DashboardPage() {
     const [stats, setStats] = useState<StatsResult | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [hiddenGroups, setHiddenGroups] = useState<Set<string>>(new Set());
 
     const handlePeriodChange = (p: Period) => {
         setPeriod(p);
@@ -83,19 +85,23 @@ export function DashboardPage() {
     };
 
     useEffect(() => {
+        let current = true;
         setLoading(true);
         setError(null);
 
         statsApi
             .get(period, offset)
-            .then(setStats)
-            .catch((e) => setError(e instanceof Error ? e.message : "Ошибка"))
-            .finally(() => setLoading(false));
+            .then((result) => { if (current) setStats(result); })
+            .catch((e) => { if (current) { setStats(null); setError(e instanceof Error ? e.message : "Ошибка"); } })
+            .finally(() => { if (current) setLoading(false); });
+        return () => { current = false; };
     }, [period, offset]);
 
-    const totalSeconds = stats?.groups.reduce((s, g) => s + g.totalSeconds, 0) ?? 0;
+    const visibleGroups = (stats?.groups ?? []).filter((g) => !hiddenGroups.has(g.groupId));
+    const totalSeconds = visibleGroups.reduce((s, g) => s + g.totalSeconds, 0);
 
-    const pieData = (stats?.groups ?? []).map((g) => ({
+    const pieData = visibleGroups.map((g) => ({
+        id: g.groupId,
         name: g.name,
         value: g.totalSeconds,
         color: g.color,
@@ -111,19 +117,21 @@ export function DashboardPage() {
             }),
         };
         for (const g of stats?.groups ?? []) {
-            point[g.name] = t.secondsByGroup[g.groupId] ?? 0;
+            point[g.groupId] = t.secondsByGroup[g.groupId] ?? 0;
         }
         return point;
     });
 
     const isAll = period === "All";
-    const isTodayOrFuture = period === "Day" && offset >= 0;
+    const isTodayOrFuture = offset >= 0;
     const canGoForward = !isAll && !isTodayOrFuture;
 
     return (
         <div className="p-8 max-w-6xl mx-auto space-y-6">
+            <h1 className="text-2xl font-semibold">Статистика</h1>
+            <WeeklyReview />
             <div className="flex items-center justify-between flex-wrap gap-3">
-                <h1 className="text-2xl font-semibold">Статистика</h1>
+                <h2 className="text-xl font-semibold">Статистика за период</h2>
                 <div className="flex items-center gap-1">
                     {PERIODS.map((p) => (
                         <Button
@@ -173,7 +181,7 @@ export function DashboardPage() {
                     <Card>
                         <CardHeader>
                             <CardTitle className="text-base">
-                                Всего за период: {formatDuration(totalSeconds)}
+                                Выбранные группы за период: {formatDuration(totalSeconds)}
                             </CardTitle>
                         </CardHeader>
                     </Card>
@@ -185,7 +193,7 @@ export function DashboardPage() {
                             </CardHeader>
                             <CardContent>
                                 {pieData.length === 0 ? (
-                                    <p className="text-sm text-muted-foreground">Нет данных</p>
+                                    <p className="text-sm text-muted-foreground">{stats.groups.length ? "Выберите хотя бы одну группу ниже" : "Нет данных за период"}</p>
                                 ) : (
                                     <ResponsiveContainer width="100%" height={280}>
                                         <PieChart>
@@ -197,8 +205,8 @@ export function DashboardPage() {
                                                 cy="50%"
                                                 outerRadius={90}
                                             >
-                                                {pieData.map((entry, i) => (
-                                                    <Cell key={i} fill={entry.color} />
+                                                {pieData.map((entry) => (
+                                                    <Cell key={entry.id} fill={entry.color} />
                                                 ))}
                                             </Pie>
                                             <Tooltip
@@ -218,15 +226,16 @@ export function DashboardPage() {
                                 <CardTitle className="text-base">По дням</CardTitle>
                             </CardHeader>
                             <CardContent>
-                                {barData.length === 0 ? (
-                                    <p className="text-sm text-muted-foreground">Нет данных</p>
+                                {barData.length === 0 || visibleGroups.length === 0 ? (
+                                    <p className="text-sm text-muted-foreground">{stats.groups.length && visibleGroups.length === 0 ? "Выберите хотя бы одну группу ниже" : "Нет данных за период"}</p>
                                 ) : (
                                     <ResponsiveContainer width="100%" height={280}>
                                         <BarChart data={barData}>
                                             <CartesianGrid strokeDasharray="3 3" />
-                                            <XAxis dataKey="date" fontSize={12} />
+                                            <XAxis dataKey="date" fontSize={12} stroke="var(--muted-foreground)" />
                                             <YAxis
                                                 fontSize={12}
+                                                stroke="var(--muted-foreground)"
                                                 tickFormatter={(v) => formatDuration(v)}
                                             />
                                             <Tooltip
@@ -234,10 +243,11 @@ export function DashboardPage() {
                                                     typeof v === "number" ? formatDuration(v) : String(v)
                                                 }
                                             />
-                                            {(stats.groups ?? []).map((g) => (
+                                            {visibleGroups.map((g) => (
                                                 <Bar
                                                     key={g.groupId}
-                                                    dataKey={g.name}
+                                                    dataKey={g.groupId}
+                                                    name={g.name}
                                                     stackId="a"
                                                     fill={g.color}
                                                 />
@@ -251,28 +261,45 @@ export function DashboardPage() {
 
                     <Card>
                         <CardHeader>
-                            <CardTitle className="text-base">Детализация по группам</CardTitle>
+                            <CardTitle className="text-base">Группы на графиках</CardTitle>
+                            <p className="text-sm text-muted-foreground">Снимите отметку, чтобы скрыть группу из графиков и суммы.</p>
+                            {hiddenGroups.size > 0 && (
+                                <Button variant="outline" size="sm" className="self-start" onClick={() => setHiddenGroups(new Set())}>
+                                    Показать все группы
+                                </Button>
+                            )}
                         </CardHeader>
                         <CardContent className="space-y-2">
                             {stats.groups.length === 0 && (
                                 <p className="text-sm text-muted-foreground">Нет данных за период</p>
                             )}
                             {stats.groups.map((g) => (
-                                <div
+                                <label
                                     key={g.groupId}
-                                    className="flex items-center justify-between py-1.5"
+                                    className="flex cursor-pointer items-center justify-between gap-4 rounded-md px-2 py-2 hover:bg-muted"
                                 >
-                                    <div className="flex items-center gap-2">
+                                    <div className="flex min-w-0 items-center gap-3">
+                                        <input
+                                            type="checkbox"
+                                            checked={!hiddenGroups.has(g.groupId)}
+                                            onChange={() => setHiddenGroups((previous) => {
+                                                const next = new Set(previous);
+                                                if (next.has(g.groupId)) next.delete(g.groupId);
+                                                else next.add(g.groupId);
+                                                return next;
+                                            })}
+                                            className="h-4 w-4 accent-primary"
+                                        />
                                         <span
                                             className="w-3 h-3 rounded-full"
                                             style={{ backgroundColor: g.color }}
                                         />
-                                        <span className="text-sm">{g.name}</span>
+                                        <span className="text-sm break-words">{g.name}</span>
                                     </div>
                                     <span className="text-sm font-medium">
                                         {formatDuration(g.totalSeconds)}
                                     </span>
-                                </div>
+                                </label>
                             ))}
                         </CardContent>
                     </Card>
