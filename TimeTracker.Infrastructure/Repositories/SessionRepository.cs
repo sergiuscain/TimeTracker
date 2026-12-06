@@ -36,7 +36,7 @@ public class SessionRepository : ISessionRepository
             q = q.Where(x => x.GroupId == groupId.Value);
 
         return await q
-            .OrderBy(x => x.StartedAt)
+            .OrderByDescending(x => x.StartedAt)
             .ToListAsync(ct);
     }
 

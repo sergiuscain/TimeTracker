@@ -39,8 +39,8 @@ export interface GroupStat {
 }
 
 export interface TimelinePoint {
-  dateUtc: string;
-  secondsByGroup: Record<string, number>;
+    date: string; // локальное время начала дня (без Z)
+    secondsByGroup: Record<string, number>;
 }
 
 export interface StatsResult {

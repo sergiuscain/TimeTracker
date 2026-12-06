@@ -27,10 +27,6 @@ export const sessionsApi = {
 };
 
 export const statsApi = {
-    get: (period: string, from?: string, to?: string) => {
-        let url = `/stats?period=${period}`;
-        if (from) url += `&from=${encodeURIComponent(from)}`;
-        if (to) url += `&to=${encodeURIComponent(to)}`;
-        return api.get<StatsResult>(url);
-    },
+    get: (period: string, offset: number) =>
+        api.get<StatsResult>(`/stats?period=${period}&offset=${offset}`),
 };

@@ -18,16 +18,15 @@ public class StatsController : ControllerBase
 
     [HttpGet]
     public async Task<IActionResult> Get(
-    [FromQuery] string period = "Day",
-    [FromQuery] Guid? groupId = null,
-    [FromQuery] DateTime? from = null,
-    [FromQuery] DateTime? to = null,
-    CancellationToken ct = default)
+        [FromQuery] string period = "Day",
+        [FromQuery] int offset = 0,
+        [FromQuery] Guid? groupId = null,
+        CancellationToken ct = default)
     {
         if (!Enum.TryParse<StatsPeriod>(period, ignoreCase: true, out StatsPeriod parsedPeriod))
             return BadRequest(new { error = $"Unknown period '{period}'. Use: Day, Week, Month, Year, All" });
 
-        var query = new StatsQuery(parsedPeriod, groupId, from, to);
+        StatsQuery query = new StatsQuery(parsedPeriod, offset, groupId);
         return Ok(await _stats.GetStatsAsync(query, ct));
     }
 }

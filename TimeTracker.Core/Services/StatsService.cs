@@ -20,9 +20,6 @@ public class StatsService : IStatsService
     {
         (DateTime fromUtc, DateTime toUtc) = ResolveRange(query);
 
-        // Получаем только нужные сессии. 
-        // Примечание: для огромных периодов (All) это может нагружать память, 
-        // но для Day/Week/Month это работает мгновенно.
         IReadOnlyList<Session> sessions = await _sessions.GetRangeAsync(fromUtc, toUtc, query.GroupId, ct);
         IReadOnlyList<Group> groups = await _groups.GetAllAsync(ct);
 
@@ -33,11 +30,10 @@ public class StatsService : IStatsService
 
         foreach (Session session in sessions)
         {
-            // Игнорируем сессии, группа которых была удалена (soft delete)
             if (!groupMap.ContainsKey(session.GroupId) || groupMap[session.GroupId].IsDeleted)
                 continue;
 
-            IEnumerable<(DateTime Day, long Seconds)> segments = SplitByDay(session, fromUtc, toUtc);
+            IEnumerable<(DateTime LocalDay, long Seconds)> segments = SplitByDay(session, fromUtc, toUtc);
 
             foreach ((DateTime day, long seconds) in segments)
             {
@@ -63,21 +59,15 @@ public class StatsService : IStatsService
 
         List<TimelinePoint> timeline = byDay
             .OrderBy(kv => kv.Key)
-            .Select(kv => new TimelinePoint(kv.Key, kv.Value)) // kv.Value уже Dictionary<Guid, long>
+            .Select(kv => new TimelinePoint(kv.Key, kv.Value))
             .ToList();
 
         return new StatsResult(groupStats, timeline);
     }
 
-    /// <summary>
-    /// Режет сессию на отрезки по календарным дням (UTC).
-    /// Корректно обрабатывает сессии, пересекающие полночь, и ограничивает их запросным диапазоном [fromUtc, toUtc].
-    /// </summary>
-    private static IEnumerable<(DateTime Day, long Seconds)> SplitByDay(
+    private static IEnumerable<(DateTime LocalDay, long Seconds)> SplitByDay(
         Session session, DateTime fromUtc, DateTime toUtc)
     {
-        // Если сессия активна, но мы запрашиваем прошлый период, 
-        // мы не должны использовать DateTime.UtcNow, мы ограничиваемся toUtc.
         DateTime effectiveEnd = session.EndedAt ?? DateTime.UtcNow;
 
         DateTime start = session.StartedAt > fromUtc ? session.StartedAt : fromUtc;
@@ -86,11 +76,15 @@ public class StatsService : IStatsService
         if (end <= start)
             yield break;
 
-        DateTime cursor = start;
-        while (cursor < end)
+        // Конвертируем в локальное время для резки по дням
+        DateTime localStart = TimeZoneInfo.ConvertTimeFromUtc(start, TimeZoneInfo.Local);
+        DateTime localEnd = TimeZoneInfo.ConvertTimeFromUtc(end, TimeZoneInfo.Local);
+
+        DateTime cursor = localStart;
+        while (cursor < localEnd)
         {
             DateTime dayEnd = cursor.Date.AddDays(1);
-            DateTime segmentEnd = end < dayEnd ? end : dayEnd;
+            DateTime segmentEnd = localEnd < dayEnd ? localEnd : dayEnd;
             long seconds = (long)(segmentEnd - cursor).TotalSeconds;
 
             if (seconds > 0)
@@ -102,34 +96,47 @@ public class StatsService : IStatsService
 
     private static (DateTime FromUtc, DateTime ToUtc) ResolveRange(StatsQuery query)
     {
-        DateTime now = DateTime.UtcNow;
+        DateTime localNow = DateTime.Now;
+        int offset = query.Offset;
 
-        if (query.From.HasValue && query.To.HasValue)
-            return (query.From.Value, query.To.Value);
+        DateTime localFrom, localTo;
 
-        return query.Period switch
+        switch (query.Period)
         {
-            StatsPeriod.Day => (now.Date, now.Date.AddDays(1)),
-            StatsPeriod.Week => GetWeekRange(now),
-            StatsPeriod.Month => (
-                new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc),
-                new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddMonths(1)),
-            StatsPeriod.Year => (
-                new DateTime(now.Year, 1, 1, 0, 0, 0, DateTimeKind.Utc),
-                new DateTime(now.Year + 1, 1, 1, 0, 0, 0, DateTimeKind.Utc)),
-            StatsPeriod.All => (new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc), now),
-            _ => (now.Date, now.Date.AddDays(1))
-        };
-    }
+            case StatsPeriod.Day:
+                localFrom = localNow.Date.AddDays(offset);
+                localTo = localFrom.AddDays(1);
+                break;
 
-    /// <summary>
-    /// Возвращает диапазон с понедельника (00:00) по следующий понедельник (00:00).
-    /// </summary>
-    private static (DateTime, DateTime) GetWeekRange(DateTime now)
-    {
-        // Определяем, сколько дней нужно отнять, чтобы получить понедельник
-        int daysToMonday = now.DayOfWeek == DayOfWeek.Sunday ? 6 : (int)now.DayOfWeek - 1;
-        DateTime start = now.Date.AddDays(-daysToMonday);
-        return (start, start.AddDays(7));
+            case StatsPeriod.Week:
+                int daysToMonday = localNow.DayOfWeek == DayOfWeek.Sunday ? -6 : 1 - (int)localNow.DayOfWeek;
+                DateTime localMonday = localNow.Date.AddDays(daysToMonday + offset * 7);
+                localFrom = localMonday;
+                localTo = localMonday.AddDays(7);
+                break;
+
+            case StatsPeriod.Month:
+                localFrom = new DateTime(localNow.Year, localNow.Month, 1).AddMonths(offset);
+                localTo = localFrom.AddMonths(1);
+                break;
+
+            case StatsPeriod.Year:
+                localFrom = new DateTime(localNow.Year, 1, 1).AddYears(offset);
+                localTo = localFrom.AddYears(1);
+                break;
+
+            case StatsPeriod.All:
+                localFrom = new DateTime(2000, 1, 1);
+                localTo = localNow;
+                break;
+
+            default:
+                localFrom = localNow.Date;
+                localTo = localFrom.AddDays(1);
+                break;
+        }
+
+        // Конвертируем локальное время в UTC для запроса к БД
+        return (localFrom.ToUniversalTime(), localTo.ToUniversalTime());
     }
 }

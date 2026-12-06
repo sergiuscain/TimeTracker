@@ -35,75 +35,31 @@ function formatDuration(seconds: number): string {
     return `${m}м`;
 }
 
-// Вычисляет диапазон [from, to) в UTC для заданного периода и смещения
-function getPeriodRange(period: Period, offset: number): { from: string; to: string } {
-    const now = new Date();
-    const year = now.getUTCFullYear();
-    const month = now.getUTCMonth();
-    const day = now.getUTCDate();
-
-    let from: Date;
-    let to: Date;
-
-    switch (period) {
-        case "Day": {
-            from = new Date(Date.UTC(year, month, day + offset));
-            to = new Date(Date.UTC(year, month, day + offset + 1));
-            break;
-        }
-        case "Week": {
-            const dayOfWeek = now.getUTCDay(); // 0=Sun, 1=Mon, ..., 6=Sat
-            const daysToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-            const monday = new Date(Date.UTC(year, month, day + daysToMonday + offset * 7));
-            from = monday;
-            to = new Date(monday.getTime() + 7 * 24 * 60 * 60 * 1000);
-            break;
-        }
-        case "Month": {
-            from = new Date(Date.UTC(year, month + offset, 1));
-            to = new Date(Date.UTC(year, month + offset + 1, 1));
-            break;
-        }
-        case "Year": {
-            from = new Date(Date.UTC(year + offset, 0, 1));
-            to = new Date(Date.UTC(year + offset + 1, 0, 1));
-            break;
-        }
-        case "All": {
-            from = new Date(Date.UTC(2000, 0, 1));
-            to = now;
-            break;
-        }
-    }
-
-    return { from: from.toISOString(), to: to.toISOString() };
-}
-
-// Формирует читаемую подпись периода
+// Формирует читаемую подпись периода (локальное время)
 function formatPeriodLabel(period: Period, offset: number): string {
     const now = new Date();
-    const year = now.getUTCFullYear();
-    const month = now.getUTCMonth();
-    const day = now.getUTCDate();
+    const year = now.getFullYear();
+    const month = now.getMonth();
+    const day = now.getDate();
 
     switch (period) {
         case "Day": {
-            const d = new Date(Date.UTC(year, month, day + offset));
-            return `${d.getUTCDate()} ${MONTH_NAMES_FULL[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+            const d = new Date(year, month, day + offset);
+            return `${d.getDate()} ${MONTH_NAMES_FULL[d.getMonth()]} ${d.getFullYear()}`;
         }
         case "Week": {
-            const dayOfWeek = now.getUTCDay();
+            const dayOfWeek = now.getDay();
             const daysToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-            const monday = new Date(Date.UTC(year, month, day + daysToMonday + offset * 7));
+            const monday = new Date(year, month, day + daysToMonday + offset * 7);
             const sunday = new Date(monday.getTime() + 6 * 24 * 60 * 60 * 1000);
-            if (monday.getUTCMonth() === sunday.getUTCMonth()) {
-                return `${monday.getUTCDate()}–${sunday.getUTCDate()} ${MONTH_NAMES_FULL[monday.getUTCMonth()]} ${monday.getUTCFullYear()}`;
+            if (monday.getMonth() === sunday.getMonth()) {
+                return `${monday.getDate()}–${sunday.getDate()} ${MONTH_NAMES_FULL[monday.getMonth()]} ${monday.getFullYear()}`;
             }
-            return `${monday.getUTCDate()} ${MONTH_NAMES_SHORT[monday.getUTCMonth()]} – ${sunday.getUTCDate()} ${MONTH_NAMES_SHORT[sunday.getUTCMonth()]} ${sunday.getUTCFullYear()}`;
+            return `${monday.getDate()} ${MONTH_NAMES_SHORT[monday.getMonth()]} – ${sunday.getDate()} ${MONTH_NAMES_SHORT[sunday.getMonth()]} ${sunday.getFullYear()}`;
         }
         case "Month": {
-            const d = new Date(Date.UTC(year, month + offset, 1));
-            return `${MONTH_NAMES_FULL[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+            const d = new Date(year, month + offset, 1);
+            return `${MONTH_NAMES_FULL[d.getMonth()]} ${d.getFullYear()}`;
         }
         case "Year": {
             return `${year + offset} год`;
@@ -121,7 +77,6 @@ export function DashboardPage() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
-    // При смене периода сбрасываем смещение на 0 (текущий период)
     const handlePeriodChange = (p: Period) => {
         setPeriod(p);
         setOffset(0);
@@ -131,10 +86,8 @@ export function DashboardPage() {
         setLoading(true);
         setError(null);
 
-        const { from, to } = getPeriodRange(period, offset);
-
         statsApi
-            .get(period, from, to)
+            .get(period, offset)
             .then(setStats)
             .catch((e) => setError(e instanceof Error ? e.message : "Ошибка"))
             .finally(() => setLoading(false));
@@ -149,8 +102,10 @@ export function DashboardPage() {
     }));
 
     const barData = (stats?.timeline ?? []).map((t) => {
+        // Бэк возвращает локальное время, просто форматируем
+        const date = new Date(t.date);
         const point: Record<string, string | number> = {
-            date: new Date(t.dateUtc).toLocaleDateString("ru-RU", {
+            date: date.toLocaleDateString("ru-RU", {
                 day: "2-digit",
                 month: "2-digit",
             }),
@@ -161,7 +116,6 @@ export function DashboardPage() {
         return point;
     });
 
-    // Кнопку "вперёд" блокируем для "All" и для "Day" если смотрим сегодня или будущее
     const isAll = period === "All";
     const isTodayOrFuture = period === "Day" && offset >= 0;
     const canGoForward = !isAll && !isTodayOrFuture;
@@ -184,7 +138,6 @@ export function DashboardPage() {
                 </div>
             </div>
 
-            {/* Навигация по периодам */}
             <div className="flex items-center justify-center gap-3">
                 <Button
                     variant="outline"
