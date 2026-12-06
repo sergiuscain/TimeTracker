@@ -70,7 +70,6 @@
 <img width="1587" height="1228" alt="{967B5303-3DB0-4608-8D1C-4DBE4740FF6F}" src="https://github.com/user-attachments/assets/8c8721cc-e57d-4072-af03-5036a01e29ab" />
 <img width="1580" height="1207" alt="{247EF680-BC01-4E58-B745-25EC20829360}" src="https://github.com/user-attachments/assets/0b2c22dc-7175-4532-8d68-0df07b3a5def" />
 <img width="1598" height="1230" alt="{3686D3AD-7D07-405E-A457-4D75EEEDDE11}" src="https://github.com/user-attachments/assets/f919f4c2-a40f-432c-9f12-f5bdade9976b" />
-<img width="1589" height="1209" alt="{72137AE9-4928-49BF-9A3A-9BBD86A8DC09}" src="https://github.com/user-attachments/assets/f9016004-3c51-462f-9829-c3c84a7bbce5" />
 
 
 ## ⚙️ Настройки
