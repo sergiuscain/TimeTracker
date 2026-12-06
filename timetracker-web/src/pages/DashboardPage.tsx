@@ -8,6 +8,7 @@ import type { StatsResult } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { WeeklyReview } from "@/components/WeeklyReview";
 
 type Period = "Day" | "Week" | "Month" | "Year" | "All";
 
@@ -127,8 +128,10 @@ export function DashboardPage() {
 
     return (
         <div className="p-8 max-w-6xl mx-auto space-y-6">
+            <h1 className="text-2xl font-semibold">Статистика</h1>
+            <WeeklyReview />
             <div className="flex items-center justify-between flex-wrap gap-3">
-                <h1 className="text-2xl font-semibold">Статистика</h1>
+                <h2 className="text-xl font-semibold">Статистика за период</h2>
                 <div className="flex items-center gap-1">
                     {PERIODS.map((p) => (
                         <Button
