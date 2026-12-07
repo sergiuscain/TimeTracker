@@ -129,7 +129,6 @@ export function DashboardPage() {
     return (
         <div className="p-8 max-w-6xl mx-auto space-y-6">
             <h1 className="text-2xl font-semibold">Статистика</h1>
-            <WeeklyReview />
             <div className="flex items-center justify-between flex-wrap gap-3">
                 <h2 className="text-xl font-semibold">Статистика за период</h2>
                 <div className="flex items-center gap-1">
@@ -305,6 +304,7 @@ export function DashboardPage() {
                     </Card>
                 </>
             )}
+            <WeeklyReview />
         </div>
     );
 }

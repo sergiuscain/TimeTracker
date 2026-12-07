@@ -132,6 +132,9 @@ Rename-Item src-tauri/binaries/TimeTracker.Api.exe timetracker-api-x86_64-pc-win
 
 # 4. Собираем финальный установщик Tauri
 cargo tauri build
+
+# 4.2. Или запускаем в режиме разработки
+cargo tauri dev
 ```
 Exe файл устоновщика появится здесь: src-tauri/target/release/bundle/nsis/
 
