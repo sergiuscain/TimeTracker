@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "TimeTracker",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "identifier": "com.sergiuscain.timetracker",
   "build": {
     "beforeDevCommand": "npm run dev --prefix ../timetracker-web",
