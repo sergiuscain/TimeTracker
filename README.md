@@ -88,14 +88,12 @@
 - Делаете выводы (например: «Надо бы больше над проектами работать, а не играть сутками»).
 
 ## 📸 Скриншоты
+<img width="1280" height="689" alt="photo_1_2026-12-08_15-13-24" src="https://github.com/user-attachments/assets/9e6a9c5a-3feb-488a-ae61-099c49027aad" />
+<img width="1280" height="600" alt="photo_2_2026-12-08_15-13-24" src="https://github.com/user-attachments/assets/2425cdc4-0101-4a21-aaca-4e59a63e0936" />
+<img width="1280" height="677" alt="photo_3_2026-12-08_15-13-24" src="https://github.com/user-attachments/assets/1f88b65a-9234-409b-8926-b5db6bafd65c" />
+<img width="1280" height="676" alt="photo_4_2026-12-08_15-13-24" src="https://github.com/user-attachments/assets/66114e2c-a7d2-43d7-a1e1-be7c1e564b81" />
 
-![Главная — статистика за период](https://github.com/user-attachments/assets/fdff9a7e-58e4-4053-978e-cc59212f1b66)
 
-![Иерархия групп и приложений](https://github.com/user-attachments/assets/8c8721cc-e57d-4072-af03-5036a01e29ab)
-
-![Вкладка Сессии](https://github.com/user-attachments/assets/0b2c22dc-7175-4532-8d68-0df07b3a5def)
-
-![Вкладка Группы](https://github.com/user-attachments/assets/f919f4c2-a40f-432c-9f12-f5bdade9976b)
 
 ## ⚙️ Настройки
 
