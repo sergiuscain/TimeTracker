@@ -146,19 +146,19 @@
 ```
 
 ## 🛠️ Для разработчиков
-# 1. Очищаем старую сборку
+- 1. Очищаем старую сборку
 ```Remove-Item -Path src-tauri/binaries/* -Recurse -Force```
 
-# 2. Собираем бэкенд с правильными флагами для Single File
+- 2. Собираем бэкенд с правильными флагами для Single File
 ```dotnet publish TimeTracker.Api/TimeTracker.Api.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o src-tauri/binaries```
 
-# 3. Переименовываем главный файл
+- 3. Переименовываем главный файл
 ```Rename-Item src-tauri/binaries/TimeTracker.Api.exe timetracker-api-x86_64-pc-windows-msvc.exe```
 
-# 4. Собираем финальный установщик Tauri
+- 4. Собираем финальный установщик Tauri
 ```cargo tauri build```
 
-# 4.2. Или запускаем в режиме разработки
+- 4.2. Или запускаем в режиме разработки
 ```cargo tauri dev```
 
 Exe-файл установщика появится здесь: src-tauri/target/release/bundle/nsis/
