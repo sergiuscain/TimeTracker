@@ -18,8 +18,8 @@ public static class ConfigHelper
                 "Default": "Data Source=timetracker.db"
               },
               "TimeTracker": {
-                "GracePeriodSeconds": 120,
-                "MinSessionDurationSeconds": 120
+                "GracePeriodSeconds": 30,
+                "MinActiveSessionDurationSeconds": 10
               }
             }
             """;

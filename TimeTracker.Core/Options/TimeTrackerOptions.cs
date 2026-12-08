@@ -6,11 +6,11 @@ public class TimeTrackerOptions
     /// Период ожидания (в секундах) перед закрытием сессии при неактивности.
     /// Позволяет избежать фрагментации сессий при кратковременных переключениях окон.
     /// </summary>
-    public int GracePeriodSeconds { get; set; } = 120;
+    public int GracePeriodSeconds { get; set; } = 30;
 
     /// <summary>
     /// Минимальная длительность сессии (в секундах).
     /// Сессии короче этого значения удаляются вместо сохранения.
     /// </summary>
-    public int MinSessionDurationSeconds { get; set; } = 10;
+    public int MinActiveSessionDurationSeconds { get; set; } = 10;
 }

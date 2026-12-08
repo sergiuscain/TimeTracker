@@ -15,7 +15,7 @@ public class SessionService : ISessionService
     private readonly ActiveProcessTracker _tracker;
 
     private readonly TimeSpan _gracePeriod;
-    private readonly int _minSessionDurationSeconds;
+    private readonly int _minActiveSessionDurationSeconds;
 
     public SessionService(
         IProcessWatcher watcher,
@@ -32,7 +32,7 @@ public class SessionService : ISessionService
         _tracker = tracker;
 
         _gracePeriod = TimeSpan.FromSeconds(options.Value.GracePeriodSeconds);
-        _minSessionDurationSeconds = options.Value.MinSessionDurationSeconds;
+        _minActiveSessionDurationSeconds = options.Value.MinActiveSessionDurationSeconds;
     }
 
     public async Task TickAsync(CancellationToken ct = default)
@@ -123,7 +123,7 @@ public class SessionService : ISessionService
             {
                 session.EndedAt = session.LastHeartbeatAt;
 
-                if (session.AccumulatedSeconds < _minSessionDurationSeconds)
+                if (session.AccumulatedSeconds < _minActiveSessionDurationSeconds)
                 {
                     await _sessions.DeleteAsync(session, ct);
                     _logger.LogInformation("Session deleted for process {Process}: too short ({Seconds}s)",
