@@ -57,6 +57,7 @@ builder.Services.AddScoped<ISessionService, SessionService>();
 builder.Services.AddHostedService<MonitoringWorker>();
 builder.Services.AddScoped<IGroupService, GroupService>();
 builder.Services.AddScoped<IStatsService, StatsService>();
+builder.Services.AddSingleton<ActiveProcessTracker>();
 builder.Services.AddOpenApi();
 builder.Services.Configure<Microsoft.AspNetCore.Mvc.JsonOptions>(opts =>
 {

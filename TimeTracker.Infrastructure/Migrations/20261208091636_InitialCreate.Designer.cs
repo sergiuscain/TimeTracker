@@ -11,7 +11,7 @@ using TimeTracker.Infrastructure.Persistence;
 namespace TimeTracker.Infrastructure.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261204124856_InitialCreate")]
+    [Migration("20261208091636_InitialCreate")]
     partial class InitialCreate
     {
         /// <inheritdoc />
@@ -85,10 +85,11 @@ namespace TimeTracker.Infrastructure.Migrations
                     b.Property<long>("AccumulatedSeconds")
                         .HasColumnType("INTEGER");
 
-                    b.Property<DateTime?>("EndedAt")
+                    b.Property<string>("DisplayName")
+                        .HasMaxLength(512)
                         .HasColumnType("TEXT");
 
-                    b.Property<Guid>("GroupId")
+                    b.Property<DateTime?>("EndedAt")
                         .HasColumnType("TEXT");
 
                     b.Property<bool>("IsActive")
@@ -97,18 +98,23 @@ namespace TimeTracker.Infrastructure.Migrations
                     b.Property<DateTime>("LastHeartbeatAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("ProcessName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("StartedAt")
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("GroupId")
+                    b.HasIndex("IsActive");
+
+                    b.HasIndex("ProcessName")
                         .IsUnique()
                         .HasFilter("\"IsActive\" = true");
 
-                    b.HasIndex("IsActive");
-
-                    b.HasIndex("GroupId", "StartedAt");
+                    b.HasIndex("ProcessName", "StartedAt");
 
                     b.ToTable("Sessions");
                 });
@@ -119,17 +125,6 @@ namespace TimeTracker.Infrastructure.Migrations
                         .WithMany("Tasks")
                         .HasForeignKey("GroupId")
                         .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Group");
-                });
-
-            modelBuilder.Entity("TimeTracker.Core.Entities.Session", b =>
-                {
-                    b.HasOne("TimeTracker.Core.Entities.Group", "Group")
-                        .WithMany()
-                        .HasForeignKey("GroupId")
-                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Group");

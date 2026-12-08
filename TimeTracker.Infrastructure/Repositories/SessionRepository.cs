@@ -27,15 +27,10 @@ public class SessionRepository : ISessionRepository
     }
 
     public async Task<IReadOnlyList<Session>> GetRangeAsync(
-        DateTime fromUtc, DateTime toUtc, Guid? groupId, CancellationToken ct = default)
+        DateTime fromUtc, DateTime toUtc, CancellationToken ct = default)
     {
-        IQueryable<Session> q = _db.Sessions
-            .Where(x => x.StartedAt < toUtc && (x.EndedAt == null || x.EndedAt > fromUtc));
-
-        if (groupId.HasValue)
-            q = q.Where(x => x.GroupId == groupId.Value);
-
-        return await q
+        return await _db.Sessions
+            .Where(x => x.StartedAt < toUtc && (x.EndedAt == null || x.EndedAt > fromUtc))
             .OrderByDescending(x => x.StartedAt)
             .ToListAsync(ct);
     }

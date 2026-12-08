@@ -12,7 +12,7 @@ public class SessionService : ISessionService
     private readonly IGroupRepository _groups;
     private readonly ISessionRepository _sessions;
     private readonly ILogger<SessionService> _logger;
-
+    private readonly ActiveProcessTracker _tracker;
 
     private readonly TimeSpan _gracePeriod;
     private readonly int _minSessionDurationSeconds;
@@ -22,12 +22,14 @@ public class SessionService : ISessionService
         IGroupRepository groups,
         ISessionRepository sessions,
         ILogger<SessionService> logger,
-        IOptions<TimeTrackerOptions> options)
+        IOptions<TimeTrackerOptions> options,
+        ActiveProcessTracker tracker)
     {
         _watcher = watcher;
         _groups = groups;
         _sessions = sessions;
         _logger = logger;
+        _tracker = tracker;
 
         _gracePeriod = TimeSpan.FromSeconds(options.Value.GracePeriodSeconds);
         _minSessionDurationSeconds = options.Value.MinSessionDurationSeconds;
@@ -37,43 +39,62 @@ public class SessionService : ISessionService
     {
         DateTime now = DateTime.UtcNow;
         IReadOnlyCollection<RunningProcess> running = _watcher.GetRunningProcesses();
-        List<string> processNames = running
-            .Select(p => p.ProcessName)
-            .Distinct()
-            .ToList();
 
-        IReadOnlyList<Group> affectedGroups = await _groups.GetByProcessNamesAsync(processNames, ct);
-        HashSet<Guid> affectedGroupIds = affectedGroups.Select(g => g.Id).ToHashSet();
+        IReadOnlyList<Group> allGroups = await _groups.GetAllAsync(ct);
+
+        Dictionary<string, Group> processToGroup = new();
+        foreach (Group group in allGroups.Where(g => !g.IsDeleted))
+        {
+            foreach (GroupTask task in group.Tasks.Where(t => t.IsEnabled))
+            {
+                if (!processToGroup.ContainsKey(task.ProcessName))
+                    processToGroup[task.ProcessName] = group;
+            }
+        }
 
         IReadOnlyList<Session> activeSessions = await _sessions.GetActiveAsync(ct);
 
-        // 1. Группа активна, сессии нет → стартуем новую
-        foreach (Group group in affectedGroups)
+        // 1. Создаём сессии для процессов в группах
+        foreach (RunningProcess process in running)
         {
-            bool hasActiveSession = activeSessions.Any(s => s.GroupId == group.Id);
+            if (!processToGroup.TryGetValue(process.ProcessName, out Group? group))
+                continue;
+
+            bool hasActiveSession = activeSessions.Any(s =>
+                s.ProcessName == process.ProcessName);
+
             if (hasActiveSession)
                 continue;
 
             Session session = new Session
             {
-                GroupId = group.Id,
+                ProcessName = process.ProcessName,
+                DisplayName = process.DisplayName,
                 StartedAt = now,
                 LastHeartbeatAt = now,
                 IsActive = true
             };
             await _sessions.AddAsync(session, ct);
-            _logger.LogInformation("Session started for group {Group} ({GroupId})", group.Name, group.Id);
+            _logger.LogInformation("Session started for process {Process} ({DisplayName}) in group {Group}",
+                process.ProcessName, process.DisplayName, group.Name);
         }
 
-        // Перечитываем активные сессии, чтобы включить только что созданные
         activeSessions = await _sessions.GetActiveAsync(ct);
 
-        // 2. Группа активна → тикаем heartbeat и накапливаем время
-        // (Если группа неактивна, мы просто ничего не делаем, время НЕ накапливается, но сессия не закрывается сразу)
+        HashSet<string> currentlyActiveProcesses = running
+            .Where(p => processToGroup.ContainsKey(p.ProcessName))
+            .Select(p => p.ProcessName)
+            .ToHashSet();
+
+        // 2. Тикаем только для процессов, которые были в фокусе непрерывно
         foreach (Session session in activeSessions)
         {
-            if (affectedGroupIds.Contains(session.GroupId))
+            bool wasActive = _tracker.PreviouslyActiveProcesses.Contains(session.ProcessName);
+            bool isActive = currentlyActiveProcesses.Contains(session.ProcessName);
+
+            if (isActive && wasActive)
             {
+                // Процесс был в фокусе непрерывно → тикаем
                 long delta = (long)(now - session.LastHeartbeatAt).TotalSeconds;
                 if (delta > 0)
                 {
@@ -82,43 +103,50 @@ public class SessionService : ISessionService
                     _sessions.Update(session);
                 }
             }
+            else if (isActive && !wasActive)
+            {
+                // Процесс вернулся после отсутствия → сбрасываем heartbeat, но не тикаем
+                session.LastHeartbeatAt = now;
+                _sessions.Update(session);
+                _logger.LogInformation("Process {Process} returned to focus, resetting heartbeat",
+                    session.ProcessName);
+            }
         }
 
-        // 3. Группа неактивна И прошло больше gracePeriod с последнего реального heartbeat → закрываем
+        // 3. Закрываем неактивные сессии
         foreach (Session session in activeSessions)
         {
-            if (affectedGroupIds.Contains(session.GroupId))
-                continue; // Эта сессия сейчас активна, пропускаем
+            if (currentlyActiveProcesses.Contains(session.ProcessName))
+                continue;
 
             if ((now - session.LastHeartbeatAt) > _gracePeriod)
             {
-                // Закрываем ровно на момент последнего реального действия, без накрутки!
                 session.EndedAt = session.LastHeartbeatAt;
 
-                // Если сессия слишком короткая — удаляем вместо сохранения
                 if (session.AccumulatedSeconds < _minSessionDurationSeconds)
                 {
                     await _sessions.DeleteAsync(session, ct);
-                    _logger.LogInformation("Session deleted for group {GroupId}: too short ({Seconds}s < {Min}s)",
-                        session.GroupId, session.AccumulatedSeconds, _minSessionDurationSeconds);
+                    _logger.LogInformation("Session deleted for process {Process}: too short ({Seconds}s)",
+                        session.ProcessName, session.AccumulatedSeconds);
                 }
                 else
                 {
                     session.IsActive = false;
                     _sessions.Update(session);
-                    _logger.LogInformation("Session ended for group {GroupId}. Total: {Seconds}s",
-                        session.GroupId, session.AccumulatedSeconds);
+                    _logger.LogInformation("Session ended for process {Process}. Total: {Seconds}s",
+                        session.ProcessName, session.AccumulatedSeconds);
                 }
             }
         }
+
+        // Сохраняем состояние для следующего тика
+        _tracker.PreviouslyActiveProcesses = currentlyActiveProcesses;
 
         await _sessions.SaveChangesAsync(ct);
     }
 
     public async Task RecoverAsync(CancellationToken ct = default)
     {
-        // Эта логика идеально ложится на новую концепцию: 
-        // если приложение упало, мы закроем все висящие сессии ровно на момент их последнего heartbeat.
         IReadOnlyList<Session> active = await _sessions.GetActiveAsync(ct);
         if (active.Count == 0)
             return;
@@ -128,8 +156,8 @@ public class SessionService : ISessionService
             session.IsActive = false;
             session.EndedAt = session.LastHeartbeatAt;
             _sessions.Update(session);
-            _logger.LogWarning("Recovered dangling session {SessionId} for group {GroupId}, ended at {EndedAt}",
-                session.Id, session.GroupId, session.LastHeartbeatAt);
+            _logger.LogWarning("Recovered dangling session {SessionId} for process {Process}, ended at {EndedAt}",
+                session.Id, session.ProcessName, session.LastHeartbeatAt);
         }
 
         await _sessions.SaveChangesAsync(ct);
@@ -140,8 +168,23 @@ public class SessionService : ISessionService
         return await _sessions.GetActiveAsync(ct);
     }
 
+    public async Task<IReadOnlyList<Session>> GetSessionsAsync(DateTime fromUtc, DateTime toUtc, CancellationToken ct = default)
+    {
+        return await _sessions.GetRangeAsync(fromUtc, toUtc, ct);
+    }
+
+    public async Task RemoveSessionAsync(Guid id, CancellationToken ct = default)
+    {
+        Session? session = await _sessions.GetByIdAsync(id, ct);
+        if (session != null)
+        {
+            await _sessions.DeleteAsync(session, ct);
+            await _sessions.SaveChangesAsync(ct);
+        }
+    }
+
     public Task<StatsResult> GetStatsAsync(StatsQuery query, CancellationToken ct = default)
     {
-        throw new NotImplementedException("Шаг 7");
+        throw new NotImplementedException();
     }
 }

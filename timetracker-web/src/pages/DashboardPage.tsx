@@ -32,11 +32,13 @@ const MONTH_NAMES_SHORT = [
 function formatDuration(seconds: number): string {
     const h = Math.floor(seconds / 3600);
     const m = Math.floor((seconds % 3600) / 60);
+    const s = Math.floor(seconds % 60);
+
     if (h > 0) return `${h}ч ${m}м`;
-    return `${m}м`;
+    if (m > 0) return `${m}м ${s}с`;
+    return `${s}с`;
 }
 
-// Формирует читаемую подпись периода (локальное время)
 function formatPeriodLabel(period: Period, offset: number): string {
     const now = new Date();
     const year = now.getFullYear();
@@ -108,7 +110,6 @@ export function DashboardPage() {
     }));
 
     const barData = (stats?.timeline ?? []).map((t) => {
-        // Бэк возвращает локальное время, просто форматируем
         const date = new Date(t.date);
         const point: Record<string, string | number> = {
             date: date.toLocaleDateString("ru-RU", {
@@ -260,7 +261,7 @@ export function DashboardPage() {
 
                     <Card>
                         <CardHeader>
-                            <CardTitle className="text-base">Группы на графиках</CardTitle>
+                            <CardTitle className="text-base">Группы и приложения</CardTitle>
                             <p className="text-sm text-muted-foreground">Снимите отметку, чтобы скрыть группу из графиков и суммы.</p>
                             {hiddenGroups.size > 0 && (
                                 <Button variant="outline" size="sm" className="self-start" onClick={() => setHiddenGroups(new Set())}>
@@ -268,37 +269,56 @@ export function DashboardPage() {
                                 </Button>
                             )}
                         </CardHeader>
-                        <CardContent className="space-y-2">
+                        <CardContent className="space-y-3">
                             {stats.groups.length === 0 && (
                                 <p className="text-sm text-muted-foreground">Нет данных за период</p>
                             )}
                             {stats.groups.map((g) => (
-                                <label
-                                    key={g.groupId}
-                                    className="flex cursor-pointer items-center justify-between gap-4 rounded-md px-2 py-2 hover:bg-muted"
-                                >
-                                    <div className="flex min-w-0 items-center gap-3">
-                                        <input
-                                            type="checkbox"
-                                            checked={!hiddenGroups.has(g.groupId)}
-                                            onChange={() => setHiddenGroups((previous) => {
-                                                const next = new Set(previous);
-                                                if (next.has(g.groupId)) next.delete(g.groupId);
-                                                else next.add(g.groupId);
-                                                return next;
-                                            })}
-                                            className="h-4 w-4 accent-primary"
-                                        />
-                                        <span
-                                            className="w-3 h-3 rounded-full"
-                                            style={{ backgroundColor: g.color }}
-                                        />
-                                        <span className="text-sm break-words">{g.name}</span>
-                                    </div>
-                                    <span className="text-sm font-medium">
-                                        {formatDuration(g.totalSeconds)}
-                                    </span>
-                                </label>
+                                <div key={g.groupId} className="space-y-1">
+                                    <label className="flex cursor-pointer items-center justify-between gap-4 rounded-md px-2 py-2 hover:bg-muted">
+                                        <div className="flex min-w-0 items-center gap-3">
+                                            <input
+                                                type="checkbox"
+                                                checked={!hiddenGroups.has(g.groupId)}
+                                                onChange={() => setHiddenGroups((previous) => {
+                                                    const next = new Set(previous);
+                                                    if (next.has(g.groupId)) next.delete(g.groupId);
+                                                    else next.add(g.groupId);
+                                                    return next;
+                                                })}
+                                                className="h-4 w-4 accent-primary"
+                                            />
+                                            <span
+                                                className="w-3 h-3 rounded-full"
+                                                style={{ backgroundColor: g.color }}
+                                            />
+                                            <span className="text-sm font-medium break-words">{g.name}</span>
+                                        </div>
+                                        <span className="text-sm font-medium">
+                                            {formatDuration(g.totalSeconds)}
+                                        </span>
+                                    </label>
+                                    {/* Приложения внутри группы */}
+                                    {Object.entries(g.apps).length > 0 && (
+                                        <div className="ml-8 space-y-1">
+                                            {Object.entries(g.apps)
+                                                .sort(([, a], [, b]) => b - a)
+                                                .map(([processName, seconds]) => (
+                                                    <div
+                                                        key={processName}
+                                                        className="flex items-center justify-between px-2 py-1 rounded hover:bg-muted/50"
+                                                    >
+                                                        <span className="text-xs text-muted-foreground truncate">
+                                                            {stats.processDisplayNames[processName] || processName}
+                                                        </span>
+                                                        <span className="text-xs font-medium">
+                                                            {formatDuration(seconds)}
+                                                        </span>
+                                                    </div>
+                                                ))}
+                                        </div>
+                                    )}
+                                </div>
                             ))}
                         </CardContent>
                     </Card>

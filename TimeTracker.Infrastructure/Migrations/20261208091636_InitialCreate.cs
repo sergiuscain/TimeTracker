@@ -27,6 +27,24 @@ namespace TimeTracker.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "Sessions",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "TEXT", nullable: false),
+                    ProcessName = table.Column<string>(type: "TEXT", maxLength: 256, nullable: false),
+                    DisplayName = table.Column<string>(type: "TEXT", maxLength: 512, nullable: true),
+                    StartedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
+                    EndedAt = table.Column<DateTime>(type: "TEXT", nullable: true),
+                    LastHeartbeatAt = table.Column<DateTime>(type: "TEXT", nullable: false),
+                    AccumulatedSeconds = table.Column<long>(type: "INTEGER", nullable: false),
+                    IsActive = table.Column<bool>(type: "INTEGER", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_Sessions", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "GroupTasks",
                 columns: table => new
                 {
@@ -47,29 +65,6 @@ namespace TimeTracker.Infrastructure.Migrations
                         onDelete: ReferentialAction.Cascade);
                 });
 
-            migrationBuilder.CreateTable(
-                name: "Sessions",
-                columns: table => new
-                {
-                    Id = table.Column<Guid>(type: "TEXT", nullable: false),
-                    GroupId = table.Column<Guid>(type: "TEXT", nullable: false),
-                    StartedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
-                    EndedAt = table.Column<DateTime>(type: "TEXT", nullable: true),
-                    LastHeartbeatAt = table.Column<DateTime>(type: "TEXT", nullable: false),
-                    AccumulatedSeconds = table.Column<long>(type: "INTEGER", nullable: false),
-                    IsActive = table.Column<bool>(type: "INTEGER", nullable: false)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_Sessions", x => x.Id);
-                    table.ForeignKey(
-                        name: "FK_Sessions_Groups_GroupId",
-                        column: x => x.GroupId,
-                        principalTable: "Groups",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Restrict);
-                });
-
             migrationBuilder.CreateIndex(
                 name: "IX_GroupTasks_GroupId_ProcessName",
                 table: "GroupTasks",
@@ -82,21 +77,21 @@ namespace TimeTracker.Infrastructure.Migrations
                 column: "ProcessName");
 
             migrationBuilder.CreateIndex(
-                name: "IX_Sessions_GroupId",
+                name: "IX_Sessions_IsActive",
                 table: "Sessions",
-                column: "GroupId",
+                column: "IsActive");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Sessions_ProcessName",
+                table: "Sessions",
+                column: "ProcessName",
                 unique: true,
                 filter: "\"IsActive\" = true");
 
             migrationBuilder.CreateIndex(
-                name: "IX_Sessions_GroupId_StartedAt",
+                name: "IX_Sessions_ProcessName_StartedAt",
                 table: "Sessions",
-                columns: new[] { "GroupId", "StartedAt" });
-
-            migrationBuilder.CreateIndex(
-                name: "IX_Sessions_IsActive",
-                table: "Sessions",
-                column: "IsActive");
+                columns: new[] { "ProcessName", "StartedAt" });
         }
 
         /// <inheritdoc />

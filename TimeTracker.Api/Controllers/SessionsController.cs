@@ -1,6 +1,5 @@
 ﻿using Microsoft.AspNetCore.Mvc;
 using TimeTracker.Core.Abstractions;
-using TimeTracker.Core.Entities;
 
 namespace TimeTracker.Api.Controllers;
 
@@ -9,12 +8,10 @@ namespace TimeTracker.Api.Controllers;
 public class SessionsController : ControllerBase
 {
     private readonly ISessionService _sessions;
-    private readonly ISessionRepository _repo;
 
-    public SessionsController(ISessionService sessions, ISessionRepository repo)
+    public SessionsController(ISessionService sessions)
     {
         _sessions = sessions;
-        _repo = repo;
     }
 
     [HttpGet("active")]
@@ -27,21 +24,15 @@ public class SessionsController : ControllerBase
     public async Task<IActionResult> GetRange(
         [FromQuery] DateTime from,
         [FromQuery] DateTime to,
-        [FromQuery] Guid? groupId,
         CancellationToken ct)
     {
-        IReadOnlyList<Session> sessions = await _repo.GetRangeAsync(from, to, groupId, ct);
-        return Ok(sessions);
+        return Ok(await _sessions.GetSessionsAsync(from, to, ct));
     }
 
-    [HttpDelete("{id:guid}")]
-    public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
+    [HttpDelete("{id}")]
+    public async Task<IActionResult> Remove(Guid id, CancellationToken ct)
     {
-        Session? session = await _repo.GetByIdAsync(id, ct);
-        if (session is null) return NotFound();
-
-        _repo.Remove(session);
-        await _repo.SaveChangesAsync(ct);
+        await _sessions.RemoveSessionAsync(id, ct);
         return NoContent();
     }
 }

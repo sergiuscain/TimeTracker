@@ -1,14 +1,12 @@
-﻿using System.Text.Json.Serialization;
-
-namespace TimeTracker.Core.Entities;
+﻿namespace TimeTracker.Core.Entities;
 
 public class Session
 {
     public Guid Id { get; set; } = Guid.NewGuid();
-    public Guid GroupId { get; set; }
 
-    [JsonIgnore]
-    public Group? Group { get; set; }
+    // Убрали GroupId
+    public string ProcessName { get; set; } = string.Empty;
+    public string? DisplayName { get; set; }
 
     public DateTime StartedAt { get; set; } = DateTime.UtcNow;
     public DateTime? EndedAt { get; set; }

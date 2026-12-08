@@ -20,32 +20,63 @@ public class StatsService : IStatsService
     {
         (DateTime fromUtc, DateTime toUtc) = ResolveRange(query);
 
-        IReadOnlyList<Session> sessions = await _sessions.GetRangeAsync(fromUtc, toUtc, query.GroupId, ct);
+        IReadOnlyList<Session> sessions = await _sessions.GetRangeAsync(fromUtc, toUtc, ct);
         IReadOnlyList<Group> groups = await _groups.GetAllAsync(ct);
+
+        // Строим маппинг: ProcessName -> GroupId
+        Dictionary<string, Guid> processToGroup = new();
+        // Строим маппинг: ProcessName -> красивый DisplayName из GroupTasks
+        Dictionary<string, string> processDisplayNames = new();
+
+        foreach (Group group in groups.Where(g => !g.IsDeleted))
+        {
+            foreach (GroupTask task in group.Tasks.Where(t => t.IsEnabled))
+            {
+                if (!processToGroup.ContainsKey(task.ProcessName))
+                    processToGroup[task.ProcessName] = group.Id;
+
+                if (!processDisplayNames.ContainsKey(task.ProcessName))
+                    processDisplayNames[task.ProcessName] = task.DisplayName;
+            }
+        }
 
         Dictionary<Guid, Group> groupMap = groups.ToDictionary(g => g.Id, g => g);
 
+        // Считаем по группам
         Dictionary<Guid, long> totalByGroup = new();
+        // Считаем по приложениям внутри групп: GroupId -> (ProcessName -> Seconds)
+        Dictionary<Guid, Dictionary<string, long>> appsByGroup = new();
         Dictionary<DateTime, Dictionary<Guid, long>> byDay = new();
 
         foreach (Session session in sessions)
         {
-            if (!groupMap.ContainsKey(session.GroupId) || groupMap[session.GroupId].IsDeleted)
+            if (!processToGroup.TryGetValue(session.ProcessName, out Guid groupId))
                 continue;
 
-            IEnumerable<(DateTime LocalDay, long Seconds)> segments = SplitByDay(session, fromUtc, toUtc);
+            if (!groupMap.ContainsKey(groupId) || groupMap[groupId].IsDeleted)
+                continue;
 
-            foreach ((DateTime day, long seconds) in segments)
-            {
-                if (seconds <= 0) continue;
+            // Фильтрация по UTC-границам (они уже соответствуют локальным дням)
+            if (session.StartedAt < fromUtc || session.StartedAt >= toUtc)
+                continue;
 
-                totalByGroup[session.GroupId] = totalByGroup.GetValueOrDefault(session.GroupId) + seconds;
+            long seconds = session.AccumulatedSeconds;
+            if (seconds <= 0) continue;
 
-                if (!byDay.ContainsKey(day))
-                    byDay[day] = new Dictionary<Guid, long>();
+            totalByGroup[groupId] = totalByGroup.GetValueOrDefault(groupId) + seconds;
 
-                byDay[day][session.GroupId] = byDay[day].GetValueOrDefault(session.GroupId) + seconds;
-            }
+            if (!appsByGroup.ContainsKey(groupId))
+                appsByGroup[groupId] = new();
+            appsByGroup[groupId][session.ProcessName] =
+                appsByGroup[groupId].GetValueOrDefault(session.ProcessName) + seconds;
+
+            // Группировка по локальному дню
+            DateTime localStart = TimeZoneInfo.ConvertTimeFromUtc(session.StartedAt, TimeZoneInfo.Local);
+            DateTime day = localStart.Date;
+
+            if (!byDay.ContainsKey(day))
+                byDay[day] = new();
+            byDay[day][groupId] = byDay[day].GetValueOrDefault(groupId) + seconds;
         }
 
         List<GroupStat> groupStats = totalByGroup
@@ -53,7 +84,8 @@ public class StatsService : IStatsService
                 kv.Key,
                 groupMap[kv.Key].Name,
                 groupMap[kv.Key].Color,
-                kv.Value))
+                kv.Value,
+                appsByGroup.GetValueOrDefault(kv.Key) ?? new()))
             .OrderByDescending(g => g.TotalSeconds)
             .ToList();
 
@@ -62,36 +94,7 @@ public class StatsService : IStatsService
             .Select(kv => new TimelinePoint(kv.Key, kv.Value))
             .ToList();
 
-        return new StatsResult(groupStats, timeline);
-    }
-
-    private static IEnumerable<(DateTime LocalDay, long Seconds)> SplitByDay(
-        Session session, DateTime fromUtc, DateTime toUtc)
-    {
-        DateTime effectiveEnd = session.EndedAt ?? DateTime.UtcNow;
-
-        DateTime start = session.StartedAt > fromUtc ? session.StartedAt : fromUtc;
-        DateTime end = effectiveEnd < toUtc ? effectiveEnd : toUtc;
-
-        if (end <= start)
-            yield break;
-
-        // Конвертируем в локальное время для резки по дням
-        DateTime localStart = TimeZoneInfo.ConvertTimeFromUtc(start, TimeZoneInfo.Local);
-        DateTime localEnd = TimeZoneInfo.ConvertTimeFromUtc(end, TimeZoneInfo.Local);
-
-        DateTime cursor = localStart;
-        while (cursor < localEnd)
-        {
-            DateTime dayEnd = cursor.Date.AddDays(1);
-            DateTime segmentEnd = localEnd < dayEnd ? localEnd : dayEnd;
-            long seconds = (long)(segmentEnd - cursor).TotalSeconds;
-
-            if (seconds > 0)
-                yield return (cursor.Date, seconds);
-
-            cursor = segmentEnd;
-        }
+        return new StatsResult(groupStats, timeline, processDisplayNames);
     }
 
     private static (DateTime FromUtc, DateTime ToUtc) ResolveRange(StatsQuery query)
@@ -136,7 +139,6 @@ public class StatsService : IStatsService
                 break;
         }
 
-        // Конвертируем локальное время в UTC для запроса к БД
         return (localFrom.ToUniversalTime(), localTo.ToUniversalTime());
     }
 }

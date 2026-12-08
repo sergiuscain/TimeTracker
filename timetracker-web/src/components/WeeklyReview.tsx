@@ -21,9 +21,14 @@ function readGoals(): Goals {
     } catch { return {}; }
 }
 
-function duration(seconds: number) {
-    const minutes = Math.round(seconds / 60);
-    return `${Math.floor(minutes / 60)} ч ${minutes % 60} мин`;
+function duration(seconds: number): string {
+    const h = Math.floor(seconds / 3600);
+    const m = Math.floor((seconds % 3600) / 60);
+    const s = Math.floor(seconds % 60);
+
+    if (h > 0) return `${h} ч ${m} мин`;
+    if (m > 0) return `${m} мин ${s} с`;
+    return `${s} с`;
 }
 
 function dateKey(date: Date) {

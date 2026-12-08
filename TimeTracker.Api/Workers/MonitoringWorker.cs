@@ -32,7 +32,7 @@ public class MonitoringWorker : BackgroundService
         }
 
         // 2. Цикл опроса
-        using PeriodicTimer timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
+        using PeriodicTimer timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
         while (await timer.WaitForNextTickAsync(stoppingToken))
         {
             await using AsyncServiceScope scope = _scopeFactory.CreateAsyncScope();
