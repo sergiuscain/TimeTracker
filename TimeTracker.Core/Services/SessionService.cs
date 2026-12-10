@@ -15,7 +15,7 @@ public class SessionService : ISessionService
     private readonly ActiveProcessTracker _tracker;
 
     private readonly TimeSpan _gracePeriod;
-    private readonly int _minActiveSessionDurationSeconds;
+    private readonly int _minSessionDurationSeconds;
 
     public SessionService(
         IProcessWatcher watcher,
@@ -32,7 +32,7 @@ public class SessionService : ISessionService
         _tracker = tracker;
 
         _gracePeriod = TimeSpan.FromSeconds(options.Value.GracePeriodSeconds);
-        _minActiveSessionDurationSeconds = options.Value.MinActiveSessionDurationSeconds;
+        _minSessionDurationSeconds = options.Value.MinSessionDurationSeconds;
     }
 
     public async Task TickAsync(CancellationToken ct = default)
@@ -94,7 +94,6 @@ public class SessionService : ISessionService
 
             if (isActive && wasActive)
             {
-                // Процесс был в фокусе непрерывно → тикаем
                 long delta = (long)(now - session.LastHeartbeatAt).TotalSeconds;
                 if (delta > 0)
                 {
@@ -105,7 +104,6 @@ public class SessionService : ISessionService
             }
             else if (isActive && !wasActive)
             {
-                // Процесс вернулся после отсутствия → сбрасываем heartbeat, но не тикаем
                 session.LastHeartbeatAt = now;
                 _sessions.Update(session);
                 _logger.LogInformation("Process {Process} returned to focus, resetting heartbeat",
@@ -113,7 +111,27 @@ public class SessionService : ISessionService
             }
         }
 
-        // 3. Закрываем неактивные сессии
+        // 3. Закрываем сессии, которые перешли через полночь
+        DateTime localNow = DateTime.Now;
+        DateTime todayStart = localNow.Date;
+
+        foreach (Session session in activeSessions.ToList())
+        {
+            DateTime localSessionStart = TimeZoneInfo.ConvertTimeFromUtc(session.StartedAt, TimeZoneInfo.Local);
+
+            if (localSessionStart.Date < todayStart.Date)
+            {
+                // Закрываем сессию на границе дня
+                // Не применяем MinSessionDurationSeconds — это не мусорная сессия
+                session.EndedAt = now;
+                session.IsActive = false;
+                _sessions.Update(session);
+                _logger.LogInformation("Session ended at day boundary for process {Process}. Total: {Seconds}s",
+                    session.ProcessName, session.AccumulatedSeconds);
+            }
+        }
+
+        // 4. Закрываем неактивные сессии (процесс не в фокусе дольше grace period)
         foreach (Session session in activeSessions)
         {
             if (currentlyActiveProcesses.Contains(session.ProcessName))
@@ -123,7 +141,7 @@ public class SessionService : ISessionService
             {
                 session.EndedAt = session.LastHeartbeatAt;
 
-                if (session.AccumulatedSeconds < _minActiveSessionDurationSeconds)
+                if (session.AccumulatedSeconds < _minSessionDurationSeconds)
                 {
                     await _sessions.DeleteAsync(session, ct);
                     _logger.LogInformation("Session deleted for process {Process}: too short ({Seconds}s)",
@@ -139,7 +157,6 @@ public class SessionService : ISessionService
             }
         }
 
-        // Сохраняем состояние для следующего тика
         _tracker.PreviouslyActiveProcesses = currentlyActiveProcesses;
 
         await _sessions.SaveChangesAsync(ct);
