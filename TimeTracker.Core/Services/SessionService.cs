@@ -32,7 +32,7 @@ public class SessionService : ISessionService
         _tracker = tracker;
 
         _gracePeriod = TimeSpan.FromSeconds(options.Value.GracePeriodSeconds);
-        _minSessionDurationSeconds = options.Value.MinSessionDurationSeconds;
+        _minSessionDurationSeconds = options.Value.MinActiveSessionDurationSeconds;
     }
 
     public async Task TickAsync(CancellationToken ct = default)
