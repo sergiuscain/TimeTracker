@@ -1,7 +1,9 @@
 ﻿using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Windows.Automation;
 using TimeTracker.Core.Abstractions;
+using TimeTracker.Core.Services;
 
 namespace TimeTracker.Infrastructure.ProcessWatcher;
 
@@ -46,6 +48,20 @@ public class WindowsProcessWatcher : IProcessWatcher
                 string processName = process.ProcessName.ToLowerInvariant();
                 DateTime startTime = process.StartTime.ToUniversalTime();
 
+                string? websiteHost = TryGetWebsiteHost(hWnd, processName);
+                if (websiteHost is not null)
+                {
+                    _cache = new[]
+                    {
+                        new RunningProcess(
+                            $"{TrackedResource.WebsitePrefix}{websiteHost}",
+                            websiteHost,
+                            startTime)
+                    };
+                    _cacheTime = DateTime.UtcNow;
+                    return _cache;
+                }
+
                 // Получаем заголовок окна
                 StringBuilder sb = new StringBuilder(256);
                 GetWindowText(hWnd, sb, sb.Capacity);
@@ -74,6 +90,74 @@ public class WindowsProcessWatcher : IProcessWatcher
         }
     }
 
+    private static string? TryGetWebsiteHost(IntPtr windowHandle, string processName)
+    {
+        try
+        {
+            AutomationElement window = AutomationElement.FromHandle(windowHandle);
+            AutomationElementCollection editControls = window.FindAll(
+                TreeScope.Descendants,
+                new OrCondition(
+                    new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit),
+                    new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ComboBox)));
+            string? fallbackHost = null;
+
+            foreach (AutomationElement element in editControls)
+            {
+                if (!element.TryGetCurrentPattern(ValuePattern.Pattern, out object valuePattern))
+                    continue;
+
+                string? value = ((ValuePattern)valuePattern).Current.Value;
+                if (string.IsNullOrWhiteSpace(value) ||
+                    !Uri.TryCreate(value, UriKind.Absolute, out Uri? address) ||
+                    (address.Scheme != Uri.UriSchemeHttp && address.Scheme != Uri.UriSchemeHttps) ||
+                    !TrackedResource.TryGetWebsiteHost($"{TrackedResource.WebsitePrefix}{value}", out string host))
+                {
+                    continue;
+                }
+
+                string addressBarIdentity = $"{element.Current.AutomationId} {element.Current.Name}";
+                if (ContainsAddressBarHint(addressBarIdentity))
+                    return host;
+
+                if (fallbackHost is null && IsKnownBrowser(processName))
+                    fallbackHost = host;
+            }
+
+            return fallbackHost;
+        }
+        catch (COMException)
+        {
+            // UI Automation can fail while a browser window or its controls are changing.
+        }
+        catch (ElementNotAvailableException)
+        {
+            // The accessibility element may disappear during navigation.
+        }
+        catch (InvalidOperationException)
+        {
+            // Some browser accessibility providers invalidate elements during navigation.
+        }
+        catch (TimeoutException)
+        {
+            // A delayed accessibility provider must not block the monitoring loop.
+        }
+
+        return null;
+    }
+
+    private static bool IsKnownBrowser(string processName) =>
+        processName is "chrome" or "msedge" or "firefox" or "browser" or "yandex" or
+            "opera" or "opera_gx" or "brave" or "vivaldi" or "arc" or "waterfox" or
+            "librewolf" or "tor" or "floorp" or "zen" or "sidekick" or "maxthon" or
+            "avastbrowser" or "chromium" or "iexplore" or "palemoon" or "thorium" or
+            "iridium" or "coc_coc";
+
+    private static bool ContainsAddressBarHint(string identity) =>
+        identity.Contains("url", StringComparison.OrdinalIgnoreCase) ||
+        identity.Contains("address", StringComparison.OrdinalIgnoreCase) ||
+        identity.Contains("omnibox", StringComparison.OrdinalIgnoreCase) ||
+        identity.Contains("location", StringComparison.OrdinalIgnoreCase);
 
     public IReadOnlyCollection<RunningProcess> GetAllProcesses()
     {

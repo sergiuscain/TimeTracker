@@ -24,9 +24,9 @@ public class StatsService : IStatsService
         IReadOnlyList<Group> groups = await _groups.GetAllAsync(ct);
 
         // Строим маппинг: ProcessName -> GroupId
-        Dictionary<string, Guid> processToGroup = new();
-        // Строим маппинг: ProcessName -> красивый DisplayName из GroupTasks
-        Dictionary<string, string> processDisplayNames = new();
+        Dictionary<string, Guid> processToGroup = new(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, string> processDisplayNames = new(StringComparer.OrdinalIgnoreCase);
+        List<(string ResourceName, Guid GroupId, string DisplayName)> websiteTasks = new();
 
         foreach (Group group in groups.Where(g => !g.IsDeleted))
         {
@@ -37,6 +37,9 @@ public class StatsService : IStatsService
 
                 if (!processDisplayNames.ContainsKey(task.ProcessName))
                     processDisplayNames[task.ProcessName] = task.DisplayName;
+
+                if (TrackedResource.IsWebsite(task.ProcessName))
+                    websiteTasks.Add((task.ProcessName, group.Id, task.DisplayName));
             }
         }
 
@@ -50,11 +53,26 @@ public class StatsService : IStatsService
 
         foreach (Session session in sessions)
         {
+            string? configuredDisplayName = null;
             if (!processToGroup.TryGetValue(session.ProcessName, out Guid groupId))
-                continue;
+            {
+                var matchingTask = websiteTasks
+                    .Where(t => TrackedResource.Matches(t.ResourceName, session.ProcessName))
+                    .OrderByDescending(t => TrackedResource.WebsiteSpecificity(t.ResourceName))
+                    .FirstOrDefault();
+                if (matchingTask == default)
+                    continue;
+
+                groupId = matchingTask.GroupId;
+                configuredDisplayName = matchingTask.DisplayName;
+            }
 
             if (!groupMap.ContainsKey(groupId) || groupMap[groupId].IsDeleted)
                 continue;
+
+            processDisplayNames[session.ProcessName] = configuredDisplayName
+                ?? session.DisplayName
+                ?? session.ProcessName;
 
             // Фильтрация по UTC-границам (они уже соответствуют локальным дням)
             if (session.StartedAt < fromUtc || session.StartedAt >= toUtc)

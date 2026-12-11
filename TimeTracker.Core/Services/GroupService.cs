@@ -58,7 +58,7 @@ public class GroupService : IGroupService
         Group group = await _repo.GetByIdAsync(groupId, ct)
             ?? throw new KeyNotFoundException($"Group {groupId} not found");
 
-        string normalized = processName.Trim().ToLowerInvariant();
+        string normalized = TrackedResource.NormalizeTaskName(processName);
 
         if (group.Tasks.Any(t => t.ProcessName == normalized))
             throw new InvalidOperationException($"Process '{normalized}' already in group");

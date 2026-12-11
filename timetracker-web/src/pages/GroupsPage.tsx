@@ -94,6 +94,7 @@ export function GroupsPage() {
     const [creating, setCreating] = useState(false);
     const [newName, setNewName] = useState("");
     const [newColor, setNewColor] = useState("#3b82f6");
+    const [websiteDomain, setWebsiteDomain] = useState("");
 
     const [editingId, setEditingId] = useState<string | null>(null);
     const [editName, setEditName] = useState("");
@@ -182,6 +183,26 @@ export function GroupsPage() {
             await load(true);
         } catch (e) {
             setError(e instanceof Error ? e.message : "Ошибка добавления");
+        }
+    }
+
+    async function handleAddWebsite() {
+        if (!selectedGroup) return;
+        try {
+            const input = websiteDomain.trim();
+            const url = new URL(input.includes("://") ? input : `https://${input}`);
+            if (url.protocol !== "http:" && url.protocol !== "https:") {
+                throw new Error("Укажите домен сайта или HTTP(S)-адрес");
+            }
+
+            const host = url.hostname.replace(/\.$/, "").toLowerCase();
+            if (!host) throw new Error("Укажите домен сайта");
+
+            await groupsApi.addTask(selectedGroup.id, `website:${host}`, host);
+            setWebsiteDomain("");
+            await load(true);
+        } catch (e) {
+            setError(e instanceof Error ? e.message : "Ошибка добавления сайта");
         }
     }
 
@@ -354,6 +375,26 @@ export function GroupsPage() {
                             </CardTitle>
                         </CardHeader>
                         <CardContent className="space-y-1 max-h-96 overflow-y-auto">
+                            <form
+                                className="flex gap-2 pb-3"
+                                onSubmit={(event) => {
+                                    event.preventDefault();
+                                    void handleAddWebsite();
+                                }}
+                            >
+                                <Input
+                                    value={websiteDomain}
+                                    onChange={(event) => setWebsiteDomain(event.target.value)}
+                                    placeholder="qwen.ai или https://qwen.ai"
+                                    aria-label="Домен сайта для группы"
+                                />
+                                <Button type="submit" size="icon" disabled={!websiteDomain.trim()} title="Добавить сайт в группу">
+                                    <Plus className="h-4 w-4" />
+                                </Button>
+                            </form>
+                            <p className="text-xs text-muted-foreground pb-2">
+                                Время в браузере будет записываться по домену сайта.
+                            </p>
                             {selectedGroup.tasks.map((t) => (
                                 <div
                                     key={t.id}
@@ -363,7 +404,14 @@ export function GroupsPage() {
                                         className="font-mono text-sm truncate"
                                         title={t.displayName || t.processName}
                                     >
-                                        {t.displayName || t.processName}
+                                        {t.processName.startsWith("website:") ? (
+                                            <span className="inline-flex items-center gap-1">
+                                                <span className="text-xs text-muted-foreground">Сайт</span>
+                                                {t.displayName || t.processName.slice("website:".length)}
+                                            </span>
+                                        ) : (
+                                            t.displayName || t.processName
+                                        )}
                                     </span>
                                     <Button size="icon" variant="ghost" onClick={() => handleRemove(t.id)}>
                                         <X className="h-4 w-4 text-red-500" />

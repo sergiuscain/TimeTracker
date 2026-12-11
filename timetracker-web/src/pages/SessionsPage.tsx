@@ -64,14 +64,25 @@ export function SessionsPage() {
         }
     }
 
-    // Строим маппинг ProcessName -> Group
-    const processToGroup = new Map<string, Group>();
-    for (const group of groups.filter(g => !g.isDeleted)) {
-        for (const task of group.tasks.filter(t => t.isEnabled)) {
-            if (!processToGroup.has(task.processName)) {
-                processToGroup.set(task.processName, group);
-            }
-        }
+    function findGroupForResource(resourceName: string): Group | undefined {
+        const availableGroups = groups.filter((group) => !group.isDeleted);
+        const exactGroup = availableGroups.find((group) =>
+            group.tasks.some((task) => task.isEnabled && task.processName === resourceName)
+        );
+        if (exactGroup) return exactGroup;
+
+        if (!resourceName.startsWith("website:")) return undefined;
+        const host = resourceName.slice("website:".length).toLowerCase();
+        const matchingRules = availableGroups.flatMap((group) =>
+            group.tasks
+                .filter((task) => {
+                    if (!task.isEnabled || !task.processName.startsWith("website:")) return false;
+                    const domain = task.processName.slice("website:".length).toLowerCase();
+                    return host === domain || host.endsWith(`.${domain}`);
+                })
+                .map((task) => ({ group, domainLength: task.processName.length }))
+        );
+        return matchingRules.sort((a, b) => b.domainLength - a.domainLength)[0]?.group;
     }
 
     if (loading) {
@@ -103,7 +114,7 @@ export function SessionsPage() {
                     ) : (
                         <div className="space-y-1">
                             {sessions.map((s) => {
-                                const group = processToGroup.get(s.processName);
+                                const group = findGroupForResource(s.processName);
                                 return (
                                     <div
                                         key={s.id}

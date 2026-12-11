@@ -42,7 +42,7 @@ public class SessionService : ISessionService
 
         IReadOnlyList<Group> allGroups = await _groups.GetAllAsync(ct);
 
-        Dictionary<string, Group> processToGroup = new();
+        Dictionary<string, Group> processToGroup = new(StringComparer.OrdinalIgnoreCase);
         foreach (Group group in allGroups.Where(g => !g.IsDeleted))
         {
             foreach (GroupTask task in group.Tasks.Where(t => t.IsEnabled))
@@ -54,10 +54,26 @@ public class SessionService : ISessionService
 
         IReadOnlyList<Session> activeSessions = await _sessions.GetActiveAsync(ct);
 
-        // 1. Создаём сессии для процессов в группах
+        Group? ResolveGroup(string resourceName)
+        {
+            if (processToGroup.TryGetValue(resourceName, out Group? exactGroup))
+                return exactGroup;
+
+            return allGroups
+                .Where(g => !g.IsDeleted)
+                .SelectMany(g => g.Tasks
+                    .Where(t => t.IsEnabled && TrackedResource.Matches(t.ProcessName, resourceName))
+                    .Select(t => new { Group = g, Specificity = TrackedResource.WebsiteSpecificity(t.ProcessName) }))
+                .OrderByDescending(x => x.Specificity)
+                .Select(x => x.Group)
+                .FirstOrDefault();
+        }
+
+        // 1. Создаём сессии для ресурсов, добавленных в группы
         foreach (RunningProcess process in running)
         {
-            if (!processToGroup.TryGetValue(process.ProcessName, out Group? group))
+            Group? group = ResolveGroup(process.ProcessName);
+            if (group is null)
                 continue;
 
             bool hasActiveSession = activeSessions.Any(s =>
@@ -82,9 +98,9 @@ public class SessionService : ISessionService
         activeSessions = await _sessions.GetActiveAsync(ct);
 
         HashSet<string> currentlyActiveProcesses = running
-            .Where(p => processToGroup.ContainsKey(p.ProcessName))
+            .Where(p => ResolveGroup(p.ProcessName) is not null)
             .Select(p => p.ProcessName)
-            .ToHashSet();
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         // 2. Тикаем только для процессов, которые были в фокусе непрерывно
         foreach (Session session in activeSessions)
