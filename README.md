@@ -2,14 +2,14 @@
 
 Нативное десктопное приложение для Windows, которое автоматически отслеживает, сколько времени вы проводите в разных программах и на сайтах, группирует их по категориям и показывает статистику.
 
-![Version](https://img.shields.io/badge/version-2.2.0-blue)
+![Version](https://img.shields.io/badge/version-2.3.0-blue)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-lightgrey)
 ![License](https://img.shields.io/badge/license-GPL--3.0-blue)
 
 ## 📥 Установка
 
 1. Перейдите на страницу [Releases](https://github.com/sergiuscain/TimeTracker/releases).
-2. Скачайте файл `TimeTracker_2.2.0_x64-setup.exe`.
+2. Скачайте файл `TimeTracker_2.3.0_x64-setup.exe`.
 3. Запустите установщик и следуйте инструкциям.
 4. После установки ярлык приложения появится на рабочем столе и в меню Пуск.
 
@@ -19,9 +19,9 @@
 
 ## 🚀 Как пользоваться
 
-Приложение состоит из четырёх вкладок: **Главная**, **Сессии**, **Группы** и **О приложении**.
+Приложение состоит из пяти вкладок: **Главная**, **Сессии**, **Группы**, **Настройки** и **О приложении**.
 
-Оформление настраивается в боковой панели. Доступны пять новых тем: «Графит», «Северное сияние», «Аметист», «Облако» и «Песок».
+Во вкладке **Настройки** можно выбрать одну из пяти тем: «Графит», «Северное сияние», «Аметист», «Облако» и «Песок», настроить поведение при закрытии окна, автозапуск, параметры отслеживания и путь к базе данных.
 
 Во вкладке **О приложении** указаны версия и лицензия проекта, ссылки на исходный код, канал и контакты автора, а также необязательная возможность поддержать разработку.
 
@@ -109,11 +109,11 @@
 
 ## ⚙️ Настройки
 
-После первого запуска приложения в папке `C:\Users\<имя>\AppData\Roaming\TimeTracker\` создаётся файл `config.json`.
+Параметры можно менять во вкладке **Настройки** — искать и редактировать файл вручную не требуется. Они сохраняются на устройстве в `C:\Users\<имя>\AppData\Roaming\TimeTracker\config.json`. Файл можно также редактировать вручную.
 
 ![Пример config.json](https://github.com/user-attachments/assets/7ecbd6f2-3379-4df3-acfc-e9c0d99abd37)
 
-В нём можно изменить следующие параметры:
+В конфигурационном файле хранятся строка подключения к базе, параметры учёта времени, тема оформления, автозапуск и выбранное действие при закрытии окна.
 
 ### ConnectionStrings.Default
 
@@ -153,9 +153,18 @@
   "TimeTracker": {
     "GracePeriodSeconds": 30,
     "MinActiveSessionDurationSeconds": 10
+  },
+  "Application": {
+    "LaunchAtStartup": false,
+    "Theme": "graphite",
+    "CloseBehavior": "minimizeToTray"
   }
 }
 ```
+
+Изменение строки подключения к базе данных вступит в силу после перезапуска приложения. Параметры отслеживания и оформление применяются сразу.
+
+`Application.Theme` принимает `graphite`, `aurora`, `amethyst`, `cloud` или `sand`. Для `Application.CloseBehavior` доступны `minimizeToTray`, `exit` или `null` — в последнем случае приложение спросит при закрытии.
 
 ## 🛠️ Для разработчиков
 1. Очищаем старую сборку
@@ -163,17 +172,17 @@
 Remove-Item -Path src-tauri/binaries/* -Recurse -Force
 ```
 
-3. Собираем бэкенд с правильными флагами для Single File
+2. Собираем бэкенд с правильными флагами для Single File
 ```
 dotnet publish TimeTracker.Api/TimeTracker.Api.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o src-tauri/binaries
 ```
 
-5. Переименовываем главный файл
+3. Переименовываем главный файл
 ```
 Rename-Item src-tauri/binaries/TimeTracker.Api.exe timetracker-api-x86_64-pc-windows-msvc.exe
 ```
 
-7. Собираем финальный установщик Tauri
+4. Собираем финальный установщик Tauri
 ```
 cargo tauri build
 ```

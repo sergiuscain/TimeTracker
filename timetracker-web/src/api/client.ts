@@ -1,4 +1,6 @@
-const API_BASE = "http://127.0.0.1:5000/api";
+import { isTauri } from "@tauri-apps/api/core";
+
+const API_BASE = isTauri() ? "http://127.0.0.1:5000/api" : "/api";
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
@@ -9,7 +11,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 
   if (!res.ok) {
     const body = await res.json().catch(() => ({ error: res.statusText }));
-    throw new Error(body.error ?? "Request failed");
+    throw new Error(body.error ?? body.title ?? "Request failed");
   }
 
   if (res.status === 204) return undefined as T;

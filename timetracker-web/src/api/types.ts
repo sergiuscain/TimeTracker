@@ -1,3 +1,20 @@
+import type { ThemeName } from "@/components/themes";
+
+export type CloseBehavior = "minimizeToTray" | "exit";
+
+export interface AppSettings {
+    connectionString: string;
+    gracePeriodSeconds: number;
+    minActiveSessionDurationSeconds: number;
+    launchAtStartup: boolean;
+    theme: ThemeName;
+    closeBehavior: CloseBehavior | null;
+}
+
+export type AppSettingsResponse = Omit<AppSettings, "theme"> & {
+    theme: string | null;
+};
+
 export interface GroupTask {
     id: string;
     groupId: string;

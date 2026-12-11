@@ -13,15 +13,14 @@ public class SessionService : ISessionService
     private readonly ILogger<SessionService> _logger;
     private readonly ActiveProcessTracker _tracker;
 
-    private readonly TimeSpan _gracePeriod;
-    private readonly int _minSessionDurationSeconds;
+    private readonly IOptionsMonitor<TimeTrackerOptions> _options;
 
     public SessionService(
         IProcessWatcher watcher,
         IGroupRepository groups,
         ISessionRepository sessions,
         ILogger<SessionService> logger,
-        IOptions<TimeTrackerOptions> options,
+        IOptionsMonitor<TimeTrackerOptions> options,
         ActiveProcessTracker tracker)
     {
         _watcher = watcher;
@@ -30,13 +29,14 @@ public class SessionService : ISessionService
         _logger = logger;
         _tracker = tracker;
 
-        _gracePeriod = TimeSpan.FromSeconds(options.Value.GracePeriodSeconds);
-        _minSessionDurationSeconds = options.Value.MinActiveSessionDurationSeconds;
+        _options = options;
     }
 
     public async Task TickAsync(CancellationToken ct = default)
     {
         DateTime now = DateTime.UtcNow;
+        TimeTrackerOptions options = _options.CurrentValue;
+        TimeSpan gracePeriod = TimeSpan.FromSeconds(options.GracePeriodSeconds);
         IReadOnlyCollection<RunningProcess> running = _watcher.GetRunningProcesses();
 
         IReadOnlyList<Group> allGroups = await _groups.GetAllAsync(ct);
@@ -152,11 +152,11 @@ public class SessionService : ISessionService
             if (currentlyActiveProcesses.Contains(session.ProcessName))
                 continue;
 
-            if ((now - session.LastHeartbeatAt) > _gracePeriod)
+            if ((now - session.LastHeartbeatAt) > gracePeriod)
             {
                 session.EndedAt = session.LastHeartbeatAt;
 
-                if (session.AccumulatedSeconds < _minSessionDurationSeconds)
+                if (session.AccumulatedSeconds < options.MinActiveSessionDurationSeconds)
                 {
                     await _sessions.DeleteAsync(session, ct);
                     _logger.LogInformation("Session deleted for process {Process}: too short ({Seconds}s)",

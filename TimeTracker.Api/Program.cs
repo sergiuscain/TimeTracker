@@ -46,9 +46,8 @@ string connectionString = builder.Configuration.GetConnectionString("Default")
 string dbFileName = connectionString.Replace("Data Source=", "").Trim();
 if (!Path.IsPathRooted(dbFileName))
 {
-    string appDataPath = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-    string appFolder = Path.Combine(appDataPath, "TimeTracker");
-    connectionString = $"Data Source={Path.Combine(appFolder, dbFileName)}";
+    string configFolder = Path.GetDirectoryName(configPath)!;
+    connectionString = $"Data Source={Path.Combine(configFolder, dbFileName)}";
 }
 
 builder.Services.AddInfrastructure(connectionString);

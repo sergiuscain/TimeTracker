@@ -1,14 +1,303 @@
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
+use std::{fs, path::PathBuf, time::SystemTime};
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    Manager,
+    AppHandle, Emitter, Manager,
 };
 use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_shell::ShellExt;
 
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AppSettings {
+    connection_string: String,
+    grace_period_seconds: u32,
+    min_active_session_duration_seconds: u32,
+    launch_at_startup: bool,
+    theme: Option<String>,
+    close_behavior: Option<String>,
+}
+
+fn config_path() -> Result<PathBuf, String> {
+    let app_data = std::env::var_os("APPDATA")
+        .map(PathBuf::from)
+        .ok_or_else(|| "APPDATA is not available".to_string())?;
+    let directory = app_data.join("TimeTracker");
+    fs::create_dir_all(&directory)
+        .map_err(|error| format!("Failed to create {}: {error}", directory.display()))?;
+    Ok(directory.join("config.json"))
+}
+
+fn read_config() -> Result<(PathBuf, Value), String> {
+    let path = config_path()?;
+    let config = match fs::read_to_string(&path) {
+        Ok(contents) => serde_json::from_str(&contents)
+            .map_err(|error| format!("Failed to parse {}: {error}", path.display()))?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => json!({
+            "ConnectionStrings": {
+                "Default": "Data Source=timetracker.db"
+            },
+            "TimeTracker": {
+                "GracePeriodSeconds": 30,
+                "MinActiveSessionDurationSeconds": 10
+            },
+            "Application": {
+                "LaunchAtStartup": false,
+                "Theme": null,
+                "CloseBehavior": null
+            }
+        }),
+        Err(error) => return Err(format!("Failed to read {}: {error}", path.display())),
+    };
+
+    if !config.is_object() {
+        return Err("The TimeTracker config must contain a JSON object.".to_string());
+    }
+
+    Ok((path, config))
+}
+
+fn config_settings(config: &Value) -> AppSettings {
+    let number = |path: &str, fallback: u32| {
+        config
+            .pointer(path)
+            .and_then(Value::as_u64)
+            .and_then(|value| u32::try_from(value).ok())
+            .unwrap_or(fallback)
+    };
+
+    let close_behavior = config
+        .pointer("/Application/CloseBehavior")
+        .and_then(Value::as_str)
+        .filter(|value| matches!(*value, "minimizeToTray" | "exit"))
+        .map(str::to_owned);
+
+    AppSettings {
+        connection_string: config
+            .pointer("/ConnectionStrings/Default")
+            .and_then(Value::as_str)
+            .unwrap_or("Data Source=timetracker.db")
+            .to_owned(),
+        grace_period_seconds: number("/TimeTracker/GracePeriodSeconds", 30),
+        min_active_session_duration_seconds: number(
+            "/TimeTracker/MinActiveSessionDurationSeconds",
+            10,
+        ),
+        launch_at_startup: config
+            .pointer("/Application/LaunchAtStartup")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        theme: config
+            .pointer("/Application/Theme")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+        close_behavior,
+    }
+}
+
+fn set_config_value(
+    config: &mut Value,
+    section_name: &str,
+    key: &str,
+    value: Value,
+) -> Result<(), String> {
+    let root = config
+        .as_object_mut()
+        .ok_or_else(|| "The TimeTracker config must contain a JSON object.".to_string())?;
+    let section = root
+        .entry(section_name)
+        .or_insert_with(|| Value::Object(Map::new()))
+        .as_object_mut()
+        .ok_or_else(|| format!("The {section_name} config section must be an object."))?;
+    section.insert(key.to_string(), value);
+    Ok(())
+}
+
+fn write_config(path: &PathBuf, config: &Value) -> Result<(), String> {
+    let nonce = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_err(|error| format!("System clock error: {error}"))?
+        .as_nanos();
+    let temporary_path = PathBuf::from(format!("{}.{}.tmp", path.display(), nonce));
+    let backup_path = PathBuf::from(format!("{}.{}.bak", path.display(), nonce));
+    let contents = serde_json::to_vec_pretty(config)
+        .map_err(|error| format!("Failed to serialize settings: {error}"))?;
+
+    fs::write(&temporary_path, contents)
+        .map_err(|error| format!("Failed to write {}: {error}", temporary_path.display()))?;
+
+    match fs::rename(&temporary_path, path) {
+        Ok(()) => Ok(()),
+        Err(rename_error) if path.exists() => {
+            fs::rename(path, &backup_path).map_err(|error| {
+                let _ = fs::remove_file(&temporary_path);
+                format!("Failed to replace {}: {error}", path.display())
+            })?;
+
+            match fs::rename(&temporary_path, path) {
+                Ok(()) => {
+                    if let Err(error) = fs::remove_file(&backup_path) {
+                        log::warn!(
+                            "Settings were saved, but backup cleanup failed for {}: {error}",
+                            backup_path.display()
+                        );
+                    }
+                    Ok(())
+                }
+                Err(error) => {
+                    let _ = fs::rename(&backup_path, path);
+                    let _ = fs::remove_file(&temporary_path);
+                    Err(format!(
+                        "Failed to replace {}: {error}; initial rename error: {rename_error}",
+                        path.display()
+                    ))
+                }
+            }
+        }
+        Err(error) => {
+            let _ = fs::remove_file(&temporary_path);
+            Err(format!("Failed to write {}: {error}", path.display()))
+        }
+    }
+}
+
+#[tauri::command]
+fn get_app_settings() -> Result<AppSettings, String> {
+    let (_, config) = read_config()?;
+    Ok(config_settings(&config))
+}
+
+#[tauri::command]
+fn save_app_settings(settings: AppSettings) -> Result<AppSettings, String> {
+    if settings.connection_string.trim().is_empty()
+        || settings.connection_string.len() > 1024
+        || settings.grace_period_seconds > 3600
+        || settings.min_active_session_duration_seconds > 3600
+    {
+        return Err("Некорректные значения настроек приложения.".to_string());
+    }
+
+    if !matches!(
+        settings.theme.as_deref(),
+        Some("graphite" | "aurora" | "amethyst" | "cloud" | "sand")
+    ) {
+        return Err("Выбрана неизвестная тема оформления.".to_string());
+    }
+    if !matches!(
+        settings.close_behavior.as_deref(),
+        None | Some("minimizeToTray" | "exit")
+    ) {
+        return Err("Выбран неизвестный вариант закрытия приложения.".to_string());
+    }
+
+    let (path, mut config) = read_config()?;
+    set_config_value(
+        &mut config,
+        "ConnectionStrings",
+        "Default",
+        Value::String(settings.connection_string.trim().to_string()),
+    )?;
+    set_config_value(
+        &mut config,
+        "TimeTracker",
+        "GracePeriodSeconds",
+        json!(settings.grace_period_seconds),
+    )?;
+    set_config_value(
+        &mut config,
+        "TimeTracker",
+        "MinActiveSessionDurationSeconds",
+        json!(settings.min_active_session_duration_seconds),
+    )?;
+    set_config_value(
+        &mut config,
+        "Application",
+        "LaunchAtStartup",
+        json!(settings.launch_at_startup),
+    )?;
+    set_config_value(&mut config, "Application", "Theme", json!(settings.theme))?;
+    set_config_value(
+        &mut config,
+        "Application",
+        "CloseBehavior",
+        json!(settings.close_behavior),
+    )?;
+    write_config(&path, &config)?;
+
+    Ok(config_settings(&config))
+}
+
+fn read_close_behavior() -> Result<Option<String>, String> {
+    let config_path = config_path()?;
+    let contents = match fs::read_to_string(&config_path) {
+        Ok(contents) => contents,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(format!("Failed to read {}: {error}", config_path.display())),
+    };
+    let config: serde_json::Value = serde_json::from_str(&contents)
+        .map_err(|error| format!("Failed to parse {}: {error}", config_path.display()))?;
+
+    Ok(config
+        .pointer("/Application/CloseBehavior")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned))
+}
+
+fn stop_backend_and_exit(app: &AppHandle) {
+    if let Some(pid) = app.try_state::<u32>() {
+        let pid = *pid;
+        if let Err(error) = std::process::Command::new("taskkill")
+            .args(["/PID", &pid.to_string(), "/F"])
+            .spawn()
+        {
+            log::error!("Failed to stop backend process {pid}: {error}");
+        }
+    }
+
+    app.exit(0);
+}
+
+#[tauri::command]
+fn exit_app(app: AppHandle) {
+    stop_backend_and_exit(&app);
+}
+
+#[tauri::command]
+fn hide_main_window(window: tauri::WebviewWindow) -> Result<(), String> {
+    window.hide().map_err(|error| error.to_string())
+}
+
+fn show_main_window(app: &AppHandle) {
+    let Some(window) = app.get_webview_window("main") else {
+        log::error!("The main window is unavailable.");
+        return;
+    };
+
+    if let Err(error) = window.unminimize() {
+        log::error!("Failed to restore the main window: {error}");
+    }
+    if let Err(error) = window.show() {
+        log::error!("Failed to show the main window: {error}");
+    }
+    if let Err(error) = window.set_focus() {
+        log::error!("Failed to focus the main window: {error}");
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![
+            exit_app,
+            hide_main_window,
+            get_app_settings,
+            save_app_settings
+        ])
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            show_main_window(app)
+        }))
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
@@ -19,7 +308,8 @@ pub fn run() {
             let sidecar = app
                 .shell()
                 .sidecar("timetracker-api")
-                .expect("failed to create sidecar command");
+                .expect("failed to create sidecar command")
+                .args(["--urls", "http://127.0.0.1:5000"]);
 
             let (mut rx, child) = sidecar.spawn().expect("Failed to spawn sidecar");
             let backend_pid = child.pid();
@@ -49,20 +339,9 @@ pub fn run() {
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(move |app, event| match event.id().as_ref() {
-                    "show" => {
-                        if let Some(window) = app.get_webview_window("main") {
-                            let _ = window.show();
-                            let _ = window.set_focus();
-                        }
-                    }
+                    "show" => show_main_window(app),
                     "quit" => {
-                        if let Some(pid) = app.try_state::<u32>() {
-                            let pid = *pid;
-                            let _ = std::process::Command::new("taskkill")
-                                .args(["/PID", &pid.to_string(), "/F"])
-                                .spawn();
-                        }
-                        app.exit(0);
+                        stop_backend_and_exit(app);
                     }
                     _ => {}
                 })
@@ -74,10 +353,7 @@ pub fn run() {
                     } = event
                     {
                         let app = tray.app_handle();
-                        if let Some(window) = app.get_webview_window("main") {
-                            let _ = window.show();
-                            let _ = window.set_focus();
-                        }
+                        show_main_window(app);
                     }
                 })
                 .build(app)?;
@@ -87,9 +363,66 @@ pub fn run() {
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
-                window.hide().unwrap();
+                match read_close_behavior() {
+                    Ok(Some(value)) if value == "minimizeToTray" => {
+                        if let Err(error) = window.hide() {
+                            log::error!("Failed to hide the window to tray: {error}");
+                        }
+                    }
+                    Ok(Some(value)) if value == "exit" => {
+                        stop_backend_and_exit(&window.app_handle())
+                    }
+                    Ok(Some(value)) => {
+                        log::warn!("Unknown close behavior in config: {value}");
+                        if let Err(error) = window.emit("window-close-requested", ()) {
+                            log::error!("Failed to request close behavior from frontend: {error}");
+                        }
+                    }
+                    Ok(None) => {
+                        if let Err(error) = window.emit("window-close-requested", ()) {
+                            log::error!("Failed to request close behavior from frontend: {error}");
+                        }
+                    }
+                    Err(error) => {
+                        log::error!("{error}");
+                        if let Err(emit_error) = window.emit("window-close-requested", ()) {
+                            log::error!(
+                                "Failed to request close behavior from frontend: {emit_error}"
+                            );
+                        }
+                    }
+                }
             }
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_write_preserves_other_config_and_replaces_existing_file() {
+        let nonce = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let directory = std::env::temp_dir().join(format!("timetracker-settings-{nonce}"));
+        fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("config.json");
+        let mut config = json!({ "Other": { "Keep": true } });
+
+        set_config_value(&mut config, "Application", "Theme", json!("graphite")).unwrap();
+        write_config(&path, &config).unwrap();
+        set_config_value(&mut config, "Application", "Theme", json!("aurora")).unwrap();
+        write_config(&path, &config).unwrap();
+
+        let saved: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(saved.pointer("/Other/Keep"), Some(&Value::Bool(true)));
+        assert_eq!(saved.pointer("/Application/Theme"), Some(&json!("aurora")));
+        assert_eq!(config_settings(&saved).theme.as_deref(), Some("aurora"));
+
+        fs::remove_dir_all(directory).unwrap();
+    }
 }

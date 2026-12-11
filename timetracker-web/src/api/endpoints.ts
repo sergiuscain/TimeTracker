@@ -1,5 +1,23 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { api } from "./client";
-import type { Group, GroupTask, RunningProcess, Session, StatsResult } from "./types";
+import type {
+    AppSettings,
+    AppSettingsResponse,
+    Group,
+    GroupTask,
+    RunningProcess,
+    Session,
+    StatsResult,
+} from "./types";
+
+export const settingsApi = {
+    get: () => isTauri()
+        ? invoke<AppSettingsResponse>("get_app_settings")
+        : api.get<AppSettingsResponse>("/settings"),
+    update: (settings: AppSettings) => isTauri()
+        ? invoke<AppSettingsResponse>("save_app_settings", { settings })
+        : api.put<AppSettingsResponse>("/settings", settings),
+};
 
 export const groupsApi = {
     getAll: () => api.get<Group[]>("/groups"),
