@@ -1,7 +1,6 @@
 ﻿using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using TimeTracker.Core.Abstractions;
-using TimeTracker.Core.Dtos;
 using TimeTracker.Core.Entities;
 
 namespace TimeTracker.Core.Services;
@@ -110,10 +109,10 @@ public class SessionService : ISessionService
 
             if (isActive && wasActive)
             {
-                long delta = (long)(now - session.LastHeartbeatAt).TotalSeconds;
-                if (delta > 0)
+                long elapsedSeconds = (long)(now - session.LastHeartbeatAt).TotalSeconds;
+                if (elapsedSeconds > 0)
                 {
-                    session.AccumulatedSeconds += delta;
+                    session.AccumulatedSeconds += Math.Min(elapsedSeconds, 1);
                     session.LastHeartbeatAt = now;
                     _sessions.Update(session);
                 }
@@ -214,10 +213,5 @@ public class SessionService : ISessionService
             await _sessions.DeleteAsync(session, ct);
             await _sessions.SaveChangesAsync(ct);
         }
-    }
-
-    public Task<StatsResult> GetStatsAsync(StatsQuery query, CancellationToken ct = default)
-    {
-        throw new NotImplementedException();
     }
 }

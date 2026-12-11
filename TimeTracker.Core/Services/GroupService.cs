@@ -63,6 +63,14 @@ public class GroupService : IGroupService
         if (group.Tasks.Any(t => t.ProcessName == normalized))
             throw new InvalidOperationException($"Process '{normalized}' already in group");
 
+        IReadOnlyList<Group> allGroups = await _repo.GetAllAsync(ct);
+        Group? existingGroup = allGroups.FirstOrDefault(g =>
+            g.Id != groupId &&
+            g.Tasks.Any(t => t.IsEnabled && t.ProcessName == normalized));
+        if (existingGroup is not null)
+            throw new InvalidOperationException(
+                $"Process '{normalized}' is already assigned to group '{existingGroup.Name}'");
+
         GroupTask task = new GroupTask
         {
             GroupId = groupId,

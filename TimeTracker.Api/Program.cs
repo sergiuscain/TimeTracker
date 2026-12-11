@@ -27,14 +27,13 @@ builder.Services.AddControllers()
 builder.Services.AddCors(opts =>
 {
     opts.AddPolicy("Frontend", policy =>
-        policy.SetIsOriginAllowed(origin =>
-            origin.StartsWith("http://localhost") ||
-            origin.StartsWith("http://127.0.0.1") ||
-            origin.StartsWith("tauri://localhost") ||
-            origin.StartsWith("http://tauri.localhost"))
+        policy.WithOrigins(
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+            "tauri://localhost",
+            "http://tauri.localhost")
         .AllowAnyHeader()
-        .AllowAnyMethod()
-        .AllowCredentials());
+        .AllowAnyMethod());
 });
 builder.Services.Configure<TimeTrackerOptions>(
     builder.Configuration.GetSection("TimeTracker"));

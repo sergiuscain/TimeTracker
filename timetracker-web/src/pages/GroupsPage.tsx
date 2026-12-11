@@ -216,8 +216,12 @@ export function GroupsPage() {
         }
     }
 
-    const available = processes.filter(
-        (p) => !selectedGroup?.tasks.some((t) => t.processName === p.processName)
+    const available = processes.filter((process) =>
+        !selectedGroup?.tasks.some((task) => task.processName === process.processName) &&
+        !groups.some((group) =>
+            group.id !== selectedGroup?.id &&
+            group.tasks.some((task) => task.isEnabled && task.processName === process.processName)
+        )
     );
 
     if (loading) {
@@ -362,7 +366,7 @@ export function GroupsPage() {
                             ))}
                             {available.length === 0 && (
                                 <p className="text-sm text-muted-foreground py-2">
-                                    Все процессы уже добавлены в эту группу.
+                                    Нет процессов, которые ещё можно добавить.
                                 </p>
                             )}
                         </CardContent>

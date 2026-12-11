@@ -69,6 +69,8 @@ public class StatsService : IStatsService
 
             if (!groupMap.ContainsKey(groupId) || groupMap[groupId].IsDeleted)
                 continue;
+            if (query.GroupId.HasValue && query.GroupId.Value != groupId)
+                continue;
 
             processDisplayNames[session.ProcessName] = configuredDisplayName
                 ?? session.DisplayName
