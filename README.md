@@ -2,14 +2,14 @@
 
 Нативное десктопное приложение для Windows, которое автоматически отслеживает, сколько времени вы проводите в разных программах и на сайтах, группирует их по категориям и показывает статистику.
 
-![Version](https://img.shields.io/badge/version-2.0.0-blue)
+![Version](https://img.shields.io/badge/version-2.1.0-blue)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-lightgrey)
 ![License](https://img.shields.io/badge/license-GPL--3.0-blue)
 
 ## 📥 Установка
 
 1. Перейдите на страницу [Releases](https://github.com/sergiuscain/TimeTracker/releases).
-2. Скачайте файл `TimeTracker_2.0.0_x64-setup.exe`.
+2. Скачайте файл `TimeTracker_2.1.0_x64-setup.exe`.
 3. Запустите установщик и следуйте инструкциям.
 4. После установки ярлык приложения появится на рабочем столе и в меню Пуск.
 
