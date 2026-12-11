@@ -2,11 +2,12 @@ import { useState } from "react";
 import { GroupsPage } from "@/pages/GroupsPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { SessionsPage } from "./pages/SessionsPage";
+import { AboutPage } from "./pages/AboutPage";
 import { ThemeProvider, useTheme } from "@/components/theme-provider";
 import { Palette } from "lucide-react";
 import { THEMES } from "@/components/themes";
 
-type Tab = "dashboard" | "sessions" | "groups";
+type Tab = "dashboard" | "sessions" | "groups" | "about";
 
 function ThemeSwitcher() {
   const { theme, setTheme } = useTheme();
@@ -36,6 +37,7 @@ function AppShell() {
     { id: "dashboard", label: "Главная" },
     { id: "sessions", label: "Сессии" },
     { id: "groups", label: "Группы" },
+    { id: "about", label: "О приложении" },
   ];
 
   return (
@@ -65,6 +67,7 @@ function AppShell() {
         {tab === "groups" && <GroupsPage />}
         {tab === "dashboard" && <DashboardPage />}
         {tab === "sessions" && <SessionsPage />}
+        {tab === "about" && <AboutPage />}
       </main>
     </div>
   );
