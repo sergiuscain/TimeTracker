@@ -1,3 +1,4 @@
+import { Backups } from "@/components/Backups";
 import { type FormEvent, useCallback, useState } from "react";
 import { THEMES } from "@/components/themes";
 import { useAppSettings } from "@/components/settings-context";
@@ -142,6 +143,14 @@ export function SettingsPage() {
                         </CardDescription>
                     </CardHeader>
                     <CardContent className="grid gap-4 sm:grid-cols-2">
+                        <label className="space-y-2 text-sm font-medium sm:col-span-2">Браузеры
+                            <select className="theme-select h-10 w-full rounded-lg px-3" value={values.browserFallback ? "browser" : "sites"}
+                                onChange={e => updateDraft({ browserFallback: e.target.value === "browser" })}>
+                                <option value="sites">Только выбранные сайты</option>
+                                <option value="browser">Остальное время — выбранному браузеру без адреса</option>
+                            </select>
+                            <span className="block text-xs text-muted-foreground">Во втором режиме добавьте сам браузер в группу. Правило сайта всегда важнее.</span>
+                        </label>
                         <label className="space-y-2 text-sm font-medium" htmlFor="grace-period">
                             Пауза перед завершением сессии, секунд
                             <Input
@@ -218,6 +227,7 @@ export function SettingsPage() {
                     {saving ? "Сохранение…" : "Сохранить настройки"}
                 </Button>
             </form>
+            <Backups />
         </div>
     );
 }

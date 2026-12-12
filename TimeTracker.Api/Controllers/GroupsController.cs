@@ -53,6 +53,20 @@ public class GroupsController : ControllerBase
         return Created($"/api/groups/{id}/tasks/{task.Id}", task);
     }
 
+    [HttpPut("{id:guid}/tasks/{taskId:guid}/move/{destination:guid}")]
+    public async Task<IActionResult> Move(Guid id, Guid taskId, Guid destination,
+        [FromServices] IGroupRepository repository, CancellationToken ct)
+    {
+        var groups = await repository.GetAllAsync(ct);
+        var task = groups.FirstOrDefault(g => g.Id == id)?.Tasks.FirstOrDefault(t => t.Id == taskId);
+        var target = groups.FirstOrDefault(g => g.Id == destination);
+        if (target == null || task == null) return NotFound();
+        if (target.Tasks.Any(t => t.ProcessName == task.ProcessName)) return Conflict();
+        task.GroupId = destination;
+        await repository.SaveChangesAsync(ct);
+        return NoContent();
+    }
+
     [HttpDelete("{id:guid}/tasks/{taskId:guid}")]
     public async Task<IActionResult> RemoveTask(
         Guid id, Guid taskId, CancellationToken ct)

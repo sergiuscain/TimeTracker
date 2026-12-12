@@ -73,7 +73,7 @@ public class StatsService : IStatsService
                 continue;
 
             processDisplayNames[session.ProcessName] = configuredDisplayName
-                ?? session.DisplayName
+                ?? processDisplayNames.GetValueOrDefault(session.ProcessName)
                 ?? session.ProcessName;
 
             // Фильтрация по UTC-границам (они уже соответствуют локальным дням)
@@ -114,7 +114,7 @@ public class StatsService : IStatsService
             .Select(kv => new TimelinePoint(kv.Key, kv.Value))
             .ToList();
 
-        return new StatsResult(groupStats, timeline, processDisplayNames);
+        return new StatsResult(groupStats, timeline, processDisplayNames, DateOnly.FromDateTime(fromUtc.ToLocalTime()));
     }
 
     private static (DateTime FromUtc, DateTime ToUtc) ResolveRange(StatsQuery query)

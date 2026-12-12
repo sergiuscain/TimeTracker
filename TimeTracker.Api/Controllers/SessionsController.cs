@@ -14,6 +14,9 @@ public class SessionsController : ControllerBase
         _sessions = sessions;
     }
 
+    [HttpGet("status")]
+    public IActionResult Status([FromServices] TimeTracker.Core.Services.ActiveProcessTracker tracker) => Ok(tracker.Status);
+
     [HttpGet("active")]
     public async Task<IActionResult> GetActive(CancellationToken ct)
     {

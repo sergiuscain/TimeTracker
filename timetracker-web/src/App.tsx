@@ -1,3 +1,4 @@
+import { Focus, type Selection } from "@/components/Focus";
 import { useEffect, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -32,6 +33,8 @@ type Tab = "dashboard" | "sessions" | "groups" | "settings" | "about";
 
 function AppShell() {
   const [tab, setTab] = useState<Tab>("dashboard");
+  const [selection, select] = useState<Selection>();
+  function open(selection: Selection) { select(selection); setTab("sessions"); }
   const [closeDialogOpen, setCloseDialogOpen] = useState(false);
   const [rememberCloseChoice, setRememberCloseChoice] = useState(true);
   const [closing, setClosing] = useState(false);
@@ -121,7 +124,7 @@ function AppShell() {
               {tabs.map((item) => (
                 <button
                   key={item.id}
-                  onClick={() => setTab(item.id)}
+                  onClick={() => { select(undefined); setTab(item.id); }}
                   aria-current={tab === item.id ? "page" : undefined}
                   aria-label={item.label}
                   title={item.label}
@@ -151,16 +154,13 @@ function AppShell() {
                 {tabs.find((item) => item.id === tab)?.label}
               </p>
             </div>
-            <div className="hidden items-center gap-2 rounded-full border border-border/80 bg-card/70 px-3 py-1.5 text-xs text-muted-foreground sm:flex">
-              <span className="h-1.5 w-1.5 rounded-full bg-primary shadow-[0_0_10px_var(--primary)]" />
-              Локальное приложение
-            </div>
+            <Focus open={open} />
           </header>
 
           <div className="app-page-content">
             {tab === "groups" && <GroupsPage />}
-            {tab === "dashboard" && <DashboardPage />}
-            {tab === "sessions" && <SessionsPage />}
+            {tab === "dashboard" && <DashboardPage open={open} />}
+            {tab === "sessions" && <SessionsPage key={JSON.stringify(selection)} selection={selection} />}
             {tab === "settings" && <SettingsPage />}
             {tab === "about" && <AboutPage />}
           </div>

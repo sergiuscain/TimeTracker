@@ -47,6 +47,7 @@ public sealed class SettingsController : ControllerBase
         connectionStrings["Default"] = request.ConnectionString.Trim();
         timeTracker["GracePeriodSeconds"] = request.GracePeriodSeconds;
         timeTracker["MinActiveSessionDurationSeconds"] = request.MinActiveSessionDurationSeconds;
+        timeTracker["BrowserFallback"] = request.BrowserFallback;
         application["LaunchAtStartup"] = request.LaunchAtStartup;
         application["Theme"] = request.Theme;
         application["CloseBehavior"] = request.CloseBehavior;
@@ -60,6 +61,8 @@ public sealed class SettingsController : ControllerBase
 
         return Ok(ToResponse(config));
     }
+
+    internal static AppSettingsResponse Current() => ToResponse(ReadConfig());
 
     private static JsonObject ReadConfig()
     {
@@ -93,7 +96,8 @@ public sealed class SettingsController : ControllerBase
             GetInt(timeTracker["MinActiveSessionDurationSeconds"], 10),
             GetBool(application["LaunchAtStartup"], false),
             GetNullableString(application["Theme"]),
-            closeBehavior is MinimizeToTray or Exit ? closeBehavior : null);
+            closeBehavior is MinimizeToTray or Exit ? closeBehavior : null,
+            GetBool(timeTracker["BrowserFallback"], false));
     }
 
     private static string GetString(JsonNode? value, string fallback) =>

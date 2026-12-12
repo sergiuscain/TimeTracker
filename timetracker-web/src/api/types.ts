@@ -6,6 +6,7 @@ export interface AppSettings {
     connectionString: string;
     gracePeriodSeconds: number;
     minActiveSessionDurationSeconds: number;
+    browserFallback: boolean;
     launchAtStartup: boolean;
     theme: ThemeName;
     closeBehavior: CloseBehavior | null;
@@ -63,6 +64,7 @@ export interface TimelinePoint {
 }
 
 export interface StatsResult {
+    from: string;
     groups: GroupStat[];
     timeline: TimelinePoint[];
     processDisplayNames: Record<string, string>;

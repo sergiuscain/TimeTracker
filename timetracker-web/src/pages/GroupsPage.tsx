@@ -1,3 +1,5 @@
+import { api } from "@/api/client";
+import { statsApi } from "@/api/endpoints";
 import { useEffect, useState } from "react";
 import { groupsApi, processesApi } from "@/api/endpoints";
 import type { Group, RunningProcess } from "@/api/types";
@@ -185,18 +187,36 @@ export function GroupsPage() {
         }
     }
 
-    async function handleAddWebsite() {
-        if (!selectedGroup) return;
+    const [move, setMove] = useState<{ source: string; task: string; destination: string; impact: string }>();
+    const input = websiteDomain.trim();
+    function parseHost() {
         try {
-            const input = websiteDomain.trim();
             const url = new URL(input.includes("://") ? input : `https://${input}`);
-            if (url.protocol !== "http:" && url.protocol !== "https:") {
-                throw new Error("Укажите домен сайта или HTTP(S)-адрес");
-            }
+            return ["http:", "https:"].includes(url.protocol) ? url.hostname.replace(/\.$/, "").toLowerCase() : "";
+        } catch { return ""; }
+    }
+    const host = parseHost();
+    const rules = groups.flatMap(group => group.tasks.filter(t => t.isEnabled).map(task => ({ group, task })))
+        .sort((a,b) => b.task.processName.length - a.task.processName.length);
+    function match(resource: string) {
+        return rules.find(({task}) => task.processName === resource || (resource.startsWith("website:") &&
+            task.processName.startsWith("website:") && resource.endsWith("." + task.processName.slice(8))));
+    }
+    const existing = match(`website:${host}`);
+    async function previewMove(source: Group, task: string, destination: Group) {
+        setMove(undefined);
+        try {
+            const stats = await statsApi.get("All", 0);
+            const apps = stats.groups.find(g => g.groupId === source.id)?.apps ?? {};
+            const seconds = Object.entries(apps).reduce((sum, [name, time]) => match(name)?.task.id === task ? sum + time : sum, 0);
+            setMove({ source: source.id, task, destination: destination.id,
+                impact: `За всю историю: «${source.name}» → «${destination.name}» · ${Math.floor(seconds / 3600)} ч ${Math.floor(seconds / 60) % 60} мин ${seconds % 60} с. Сами сессии не изменятся.` });
+        } catch { setError("Не удалось рассчитать перенос."); }
+    }
 
-            const host = url.hostname.replace(/\.$/, "").toLowerCase();
-            if (!host) throw new Error("Укажите домен сайта");
-
+    async function handleAddWebsite() {
+        if (!selectedGroup || !host) return;
+        try {
             await groupsApi.addTask(selectedGroup.id, `website:${host}`, host);
             setWebsiteDomain("");
             await load(true);
@@ -390,13 +410,22 @@ export function GroupsPage() {
                                     placeholder="qwen.ai или https://qwen.ai"
                                     aria-label="Домен сайта для группы"
                                 />
-                                <Button type="submit" size="icon" disabled={!websiteDomain.trim()} title="Добавить сайт в группу">
+                                <Button type="submit" size="icon" disabled={!host || existing?.task.processName === `website:${host}`} title="Добавить сайт в группу">
                                     <Plus className="h-4 w-4" />
                                 </Button>
                             </form>
                             <p className="text-xs text-muted-foreground pb-2">
-                                Время в браузере будет записываться по домену сайта.
+                                {!input ? "Домен включает поддомены. Более точное правило важнее. Изменения пересчитают всю историю." : !host ? "Введите корректный домен" :
+                                    existing?.task.processName === `website:${host}` ? `${host} уже в группе «${existing.group.name}». Перенос доступен в ней.` :
+                                    `${host} и поддомены → «${selectedGroup.name}». ${existing ? `Сейчас: «${existing.group.name}».` : ""} Более точные правила сохранят приоритет. Изменится и прошлая статистика.`}
                             </p>
+                            {move && move.source === selectedGroup.id && <div className="space-y-2 py-2 text-sm">
+                                <p>{selectedGroup.tasks.find(t => t.id === move.task)?.displayName} · {move.impact}</p>
+                                <Button size="sm" onClick={async () => {
+                                    try { await api.put(`/groups/${move.source}/tasks/${move.task}/move/${move.destination}`, {}); setMove(undefined); await load(true); }
+                                    catch { setError("Не удалось перенести правило. Обновите список."); }
+                                }}>Перенести правило</Button><Button variant="ghost" size="sm" onClick={() => setMove(undefined)}>Отмена</Button>
+                            </div>}
                             {selectedGroup.tasks.map((t) => (
                                 <div
                                     key={t.id}
@@ -415,6 +444,10 @@ export function GroupsPage() {
                                             t.displayName || t.processName
                                         )}
                                     </span>
+                                    {groups.length > 1 && <select className="ml-auto max-w-[42%] rounded bg-background p-1 text-xs text-foreground" aria-label={`Перенести ${t.displayName}`} value="" onChange={event => {
+                                        const dest = groups.find(g => g.id === event.target.value);
+                                        if (dest) void previewMove(selectedGroup, t.id, dest);
+                                    }}><option value="">Перенести…</option>{groups.filter(g => g.id !== selectedGroup.id).map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select>}
                                     <Button size="icon" variant="ghost" onClick={() => handleRemove(t.id)}>
                                         <X className="h-4 w-4 text-red-500" />
                                     </Button>
