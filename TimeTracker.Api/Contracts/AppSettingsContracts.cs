@@ -8,7 +8,7 @@ public sealed record AppSettingsResponse(
     int MinActiveSessionDurationSeconds,
     bool LaunchAtStartup,
     string? Theme,
-    string? CloseBehavior);
+    string? CloseBehavior, bool BrowserFallback);
 
 public sealed class UpdateAppSettingsRequest
 {
@@ -21,6 +21,7 @@ public sealed class UpdateAppSettingsRequest
     [Range(0, 3600)]
     public int MinActiveSessionDurationSeconds { get; init; }
 
+    public bool BrowserFallback { get; init; }
     public bool LaunchAtStartup { get; init; }
 
     [Required]

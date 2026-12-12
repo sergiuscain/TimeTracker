@@ -1,6 +1,6 @@
 ﻿using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Text;
+
 using System.Windows.Automation;
 using TimeTracker.Core.Abstractions;
 using TimeTracker.Core.Services;
@@ -9,10 +9,6 @@ namespace TimeTracker.Infrastructure.ProcessWatcher;
 
 public class WindowsProcessWatcher : IProcessWatcher
 {
-    private IReadOnlyCollection<RunningProcess>? _cache;
-    private DateTime _cacheTime = DateTime.MinValue;
-    private readonly object _lock = new();
-
     // --- P/Invoke для работы с окнами Windows ---
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
@@ -20,77 +16,43 @@ public class WindowsProcessWatcher : IProcessWatcher
     [DllImport("user32.dll", SetLastError = true)]
     private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
 
-    [DllImport("user32.dll", CharSet = CharSet.Auto, SetLastError = true)]
-    private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
-
     public IReadOnlyCollection<RunningProcess> GetRunningProcesses()
     {
-        lock (_lock)
+        var window = GetForegroundWindow();
+        if (window == IntPtr.Zero) return [];
+        GetWindowThreadProcessId(window, out uint pid);
+        try
         {
-            // Кэш остаётся, чтобы не дёргать API чаще, чем нужно (например, при вызове несколько раз за секунду)
-            if (_cache != null && (DateTime.UtcNow - _cacheTime).TotalSeconds < 1.5)
-                return _cache;
-
-            IntPtr hWnd = GetForegroundWindow();
-            if (hWnd == IntPtr.Zero)
-            {
-                _cache = Array.Empty<RunningProcess>();
-                _cacheTime = DateTime.UtcNow;
-                return _cache;
-            }
-
-            // Получаем ID процесса, которому принадлежит активное окно
-            GetWindowThreadProcessId(hWnd, out uint processId);
-
-            try
-            {
-                using Process process = Process.GetProcessById((int)processId);
-                string processName = process.ProcessName.ToLowerInvariant();
-                DateTime startTime = process.StartTime.ToUniversalTime();
-
-                string? websiteHost = TryGetWebsiteHost(hWnd, processName);
-                if (websiteHost is not null)
-                {
-                    _cache = new[]
-                    {
-                        new RunningProcess(
-                            $"{TrackedResource.WebsitePrefix}{websiteHost}",
-                            websiteHost,
-                            startTime)
-                    };
-                    _cacheTime = DateTime.UtcNow;
-                    return _cache;
-                }
-
-                // Получаем заголовок окна
-                StringBuilder sb = new StringBuilder(256);
-                GetWindowText(hWnd, sb, sb.Capacity);
-                string windowTitle = sb.ToString().Trim();
-
-                // Формируем DisplayName: если заголовок есть, используем его, иначе имя процесса
-                // Это позволит вам в будущем группировать либо по имени процесса (devenv), 
-                // либо по точному заголовку окна ("Program.cs - Microsoft Visual Studio")
-                string displayName = string.IsNullOrWhiteSpace(windowTitle)
-                    ? process.ProcessName
-                    : $"{process.ProcessName} | {windowTitle}";
-
-                _cache = new[]
-                {
-                    new RunningProcess(processName, displayName, startTime)
-                };
-            }
-            catch
-            {
-                // Процесс мог завершиться между получением hWnd и вызовом GetProcessById
-                _cache = Array.Empty<RunningProcess>();
-            }
-
-            _cacheTime = DateTime.UtcNow;
-            return _cache;
+            using var process = Process.GetProcessById((int)pid);
+            string name = process.ProcessName.ToLowerInvariant();
+            var start = process.StartTime.ToUniversalTime();
+            if (!IsKnownBrowser(name)) return [new(name, name, start)];
+            var host = TryGetWebsiteHost(window);
+            if (GetForegroundWindow() != window) return [];
+            return host is null ? [new(name, name, start, name)]
+                : [new(TrackedResource.WebsitePrefix + host, host, start, name)];
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return []; // window closed or inaccessible
         }
     }
 
-    private static string? TryGetWebsiteHost(IntPtr windowHandle, string processName)
+    private static bool IsAddressBar(AutomationElement element, AutomationElement window)
+    {
+        if (element.Current.IsPassword || element.Current.IsOffscreen || element.Current.HasKeyboardFocus ||
+            !ContainsAddressBarHint($"{element.Current.AutomationId} {element.Current.Name}")) return false;
+        // Never take an editable field inside page content, even with an address-like label.
+        var walker = TreeWalker.RawViewWalker;
+        for (var parent = walker.GetParent(element); parent != null; parent = walker.GetParent(parent))
+        {
+            if (parent.Current.ControlType == ControlType.Document) return false;
+            if (Automation.Compare(parent, window)) return true;
+        }
+        return false;
+    }
+
+    private static string? TryGetWebsiteHost(IntPtr windowHandle)
     {
         try
         {
@@ -100,11 +62,11 @@ public class WindowsProcessWatcher : IProcessWatcher
                 new OrCondition(
                     new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit),
                     new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ComboBox)));
-            string? fallbackHost = null;
+
 
             foreach (AutomationElement element in editControls)
             {
-                if (!element.TryGetCurrentPattern(ValuePattern.Pattern, out object valuePattern))
+                if (!IsAddressBar(element, window) || !element.TryGetCurrentPattern(ValuePattern.Pattern, out object valuePattern))
                     continue;
 
                 string? value = ((ValuePattern)valuePattern).Current.Value;
@@ -116,15 +78,9 @@ public class WindowsProcessWatcher : IProcessWatcher
                     continue;
                 }
 
-                string addressBarIdentity = $"{element.Current.AutomationId} {element.Current.Name}";
-                if (ContainsAddressBarHint(addressBarIdentity))
-                    return host;
-
-                if (fallbackHost is null && IsKnownBrowser(processName))
-                    fallbackHost = host;
+                return host;
             }
-
-            return fallbackHost;
+            return null;
         }
         catch (COMException)
         {
@@ -154,6 +110,7 @@ public class WindowsProcessWatcher : IProcessWatcher
             "iridium" or "coc_coc";
 
     private static bool ContainsAddressBarHint(string identity) =>
+        identity.Contains("адрес", StringComparison.OrdinalIgnoreCase) ||
         identity.Contains("url", StringComparison.OrdinalIgnoreCase) ||
         identity.Contains("address", StringComparison.OrdinalIgnoreCase) ||
         identity.Contains("omnibox", StringComparison.OrdinalIgnoreCase) ||

@@ -15,6 +15,8 @@ struct AppSettings {
     connection_string: String,
     grace_period_seconds: u32,
     min_active_session_duration_seconds: u32,
+    #[serde(default)]
+    browser_fallback: bool,
     launch_at_startup: bool,
     theme: Option<String>,
     close_behavior: Option<String>,
@@ -85,6 +87,7 @@ fn config_settings(config: &Value) -> AppSettings {
             "/TimeTracker/MinActiveSessionDurationSeconds",
             10,
         ),
+        browser_fallback: config.pointer("/TimeTracker/BrowserFallback").and_then(Value::as_bool).unwrap_or(false),
         launch_at_startup: config
             .pointer("/Application/LaunchAtStartup")
             .and_then(Value::as_bool)
@@ -224,6 +227,7 @@ fn save_app_settings(settings: AppSettings) -> Result<AppSettings, String> {
         "CloseBehavior",
         json!(settings.close_behavior),
     )?;
+    set_config_value(&mut config, "TimeTracker", "BrowserFallback", json!(settings.browser_fallback))?;
     write_config(&path, &config)?;
 
     Ok(config_settings(&config))

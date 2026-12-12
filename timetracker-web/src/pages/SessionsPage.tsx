@@ -1,3 +1,4 @@
+import type { Selection } from "@/components/Focus";
 import { useEffect, useState } from "react";
 import { groupsApi, sessionsApi } from "@/api/endpoints";
 import type { Group, Session } from "@/api/types";
@@ -24,7 +25,7 @@ function formatDuration(seconds: number): string {
     return `${s}с`;
 }
 
-export function SessionsPage() {
+export function SessionsPage({ selection }: { selection?: Selection }) {
     const [sessions, setSessions] = useState<Session[]>([]);
     const [groups, setGroups] = useState<Group[]>([]);
     const [loading, setLoading] = useState(true);
@@ -34,14 +35,20 @@ export function SessionsPage() {
         setLoading(true);
         setError(null);
         try {
-            const now = new Date();
+            const now = selection ? new Date(selection.day + "T00:00:00") : new Date();
             const from = new Date(now);
-            from.setDate(from.getDate() - 30);
+            if (selection) now.setDate(now.getDate() + 1);
+            else from.setDate(from.getDate() - 30);
             const [ss, gs] = await Promise.all([
                 sessionsApi.getRange(from.toISOString(), now.toISOString()),
                 groupsApi.getAll(),
             ]);
-            setSessions(ss);
+            setSessions(selection ? ss.filter(row => {
+                const stamp = Date.parse(row.startedAt.endsWith("Z") ? row.startedAt : row.startedAt + "Z");
+                return stamp >= from.getTime() && stamp < now.getTime() &&
+                    selection.groups.includes(findGroupForResource(row.processName, gs)?.group.id ?? "") &&
+                    (!selection.resource || row.processName === selection.resource);
+            }) : ss);
             setGroups(gs);
         } catch (e) {
             setError(e instanceof Error ? e.message : "Ошибка загрузки");
@@ -64,35 +71,21 @@ export function SessionsPage() {
         }
     }
 
-    function findGroupForResource(resourceName: string): Group | undefined {
-        const availableGroups = groups.filter((group) => !group.isDeleted);
-        const exactGroup = availableGroups.find((group) =>
-            group.tasks.some((task) => task.isEnabled && task.processName === resourceName)
-        );
-        if (exactGroup) return exactGroup;
-
-        if (!resourceName.startsWith("website:")) return undefined;
-        const host = resourceName.slice("website:".length).toLowerCase();
-        const matchingRules = availableGroups.flatMap((group) =>
-            group.tasks
-                .filter((task) => {
-                    if (!task.isEnabled || !task.processName.startsWith("website:")) return false;
-                    const domain = task.processName.slice("website:".length).toLowerCase();
-                    return host === domain || host.endsWith(`.${domain}`);
-                })
-                .map((task) => ({ group, domainLength: task.processName.length }))
-        );
-        return matchingRules.sort((a, b) => b.domainLength - a.domainLength)[0]?.group;
+    function findGroupForResource(name: string, source: Group[]) {
+        return source.filter(g => !g.isDeleted).flatMap(group => group.tasks
+            .filter(t => t.isEnabled && (t.processName === name || (name.startsWith("website:") &&
+                t.processName.startsWith("website:") && name.endsWith("." + t.processName.slice(8)))))
+            .map(task => ({ group, task }))).sort((a,b) => b.task.processName.length - a.task.processName.length)[0];
     }
 
     if (loading) {
-        return <div className="p-8 text-gray-500">Загрузка...</div>;
+        return <div className="p-8 text-muted-foreground">Загрузка...</div>;
     }
 
     return (
         <div className="p-8 max-w-6xl mx-auto space-y-6">
             <div className="flex items-center justify-between">
-                <h1 className="text-2xl font-semibold">Сессии за 30 дней</h1>
+                <h1 className="text-2xl font-semibold">Сессии · {selection ? selection.day : "30 дней"}</h1>
                 <Button variant="outline" size="sm" onClick={load}>
                     Обновить
                 </Button>
@@ -110,11 +103,12 @@ export function SessionsPage() {
                 </CardHeader>
                 <CardContent>
                     {sessions.length === 0 ? (
-                        <p className="text-sm text-gray-500">Сессий за период нет</p>
+                        <p className="text-sm text-muted-foreground">Сессий за период нет</p>
                     ) : (
                         <div className="space-y-1">
                             {sessions.map((s) => {
-                                const group = findGroupForResource(s.processName);
+                                const rule = findGroupForResource(s.processName, groups);
+                                const group = rule?.group;
                                 return (
                                     <div
                                         key={s.id}
@@ -129,12 +123,12 @@ export function SessionsPage() {
                                             <div className="text-sm font-medium truncate">
                                                 {group?.name ?? "Без группы"}
                                             </div>
-                                            <div className="text-xs text-gray-500">
-                                                {s.displayName || s.processName}
+                                            <div className="text-xs text-muted-foreground">
+                                                {s.processName.replace(/^website:/, "")} {rule && `· правило: ${rule.task.processName.replace(/^website:/, "")}`}
                                             </div>
-                                            <div className="text-xs text-gray-400">
+                                            <div className="text-xs text-muted-foreground">
                                                 {formatDateTime(s.startedAt)} —{" "}
-                                                {s.endedAt ? formatDateTime(s.endedAt) : "сейчас"}
+                                                {s.endedAt ? formatDateTime(s.endedAt) : formatDateTime(s.lastHeartbeatAt)}
                                             </div>
                                         </div>
                                         <span className="text-sm font-medium tabular-nums">
@@ -142,7 +136,7 @@ export function SessionsPage() {
                                         </span>
                                         {s.isActive && (
                                             <span className="text-xs bg-primary text-primary-foreground px-2 py-0.5 rounded-full">
-                                                активна
+                                                открыта
                                             </span>
                                         )}
                                         <Button

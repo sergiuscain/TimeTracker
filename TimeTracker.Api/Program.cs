@@ -42,6 +42,8 @@ builder.Services.Configure<TimeTrackerOptions>(
 string connectionString = builder.Configuration.GetConnectionString("Default")
     ?? "Data Source=timetracker.db";
 
+string configuredAtStartup = connectionString;
+
 // Если путь относительный — резолвим в AppData\Roaming\TimeTracker
 string dbFileName = connectionString.Replace("Data Source=", "").Trim();
 if (!Path.IsPathRooted(dbFileName))
@@ -56,6 +58,8 @@ builder.Services.AddHostedService<MonitoringWorker>();
 builder.Services.AddScoped<IGroupService, GroupService>();
 builder.Services.AddScoped<IStatsService, StatsService>();
 builder.Services.AddSingleton<ActiveProcessTracker>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton(new SemaphoreSlim(1, 1));
 builder.Services.AddOpenApi();
 builder.Services.Configure<Microsoft.AspNetCore.Mvc.JsonOptions>(opts =>
 {
@@ -74,6 +78,25 @@ app.UseCors("Frontend");
 app.UseHttpsRedirection();
 app.UseAuthorization();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
+// Serialize mutations with the monitor; restore replaces the entire logical dataset.
+app.Use(async (context, next) =>
+{
+    if (HttpMethods.IsGet(context.Request.Method)) { await next(); return; }
+    var gate = context.RequestServices.GetRequiredService<SemaphoreSlim>();
+    await gate.WaitAsync(context.RequestAborted);
+    try
+    {
+        if (context.Request.Path.StartsWithSegments("/api/backups") &&
+            TimeTracker.Api.Controllers.SettingsController.Current().ConnectionString != configuredAtStartup)
+        {
+            context.Response.StatusCode = StatusCodes.Status409Conflict;
+            await context.Response.WriteAsJsonAsync(new { error = "Путь к базе изменён. Сначала перезапустите TimeTracker." });
+            return;
+        }
+        await next();
+    }
+    finally { gate.Release(); }
+});
 app.MapControllers();
 
 using (IServiceScope scope = app.Services.CreateScope())

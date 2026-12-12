@@ -46,7 +46,7 @@ function weekDays(offset: number) {
     });
 }
 
-export function WeeklyReview() {
+export function WeeklyReview({ revision }: { revision: number }) {
     const [offset, setOffset] = useState(0);
     const [data, setData] = useState<StatsResult | null>(null);
     const [previous, setPrevious] = useState<StatsResult | null>(null);
@@ -68,7 +68,7 @@ export function WeeklyReview() {
             .catch((e) => { if (current) setError(e instanceof Error ? e.message : "Не удалось загрузить статистику"); })
             .finally(() => { if (current) setLoading(false); });
         return () => { current = false; };
-    }, [offset]);
+    }, [offset, revision]);
 
     const groups = data?.groups ?? [];
     const goalGroups = availableGroups.map((group) => ({ groupId: group.id, name: group.name, color: group.color, totalSeconds: groups.find((item) => item.groupId === group.id)?.totalSeconds ?? 0 }));

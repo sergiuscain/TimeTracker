@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <!-- Exercise production EF mappings, repositories and backup code without Windows UI Automation. -->
+  <ItemGroup>
+    <ProjectReference Include="../../TimeTracker.Core/TimeTracker.Core.csproj" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />
+    <Compile Include="../../TimeTracker.Infrastructure/Persistence/**/*.cs;../../TimeTracker.Infrastructure/Repositories/*.cs;../../TimeTracker.Api/ConfigHelper.cs;../../TimeTracker.Api/Contracts/*.cs;../../TimeTracker.Api/Controllers/*.cs" />
+  </ItemGroup>
+</Project>

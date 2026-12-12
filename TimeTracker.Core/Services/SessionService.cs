@@ -1,5 +1,4 @@
-﻿using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
+﻿using Microsoft.Extensions.Options;
 using TimeTracker.Core.Abstractions;
 using TimeTracker.Core.Entities;
 
@@ -10,7 +9,7 @@ public class SessionService : ISessionService
     private readonly IProcessWatcher _watcher;
     private readonly IGroupRepository _groups;
     private readonly ISessionRepository _sessions;
-    private readonly ILogger<SessionService> _logger;
+    private readonly TimeProvider _clock;
     private readonly ActiveProcessTracker _tracker;
 
     private readonly IOptionsMonitor<TimeTrackerOptions> _options;
@@ -19,180 +18,114 @@ public class SessionService : ISessionService
         IProcessWatcher watcher,
         IGroupRepository groups,
         ISessionRepository sessions,
-        ILogger<SessionService> logger,
+        TimeProvider clock,
         IOptionsMonitor<TimeTrackerOptions> options,
         ActiveProcessTracker tracker)
     {
         _watcher = watcher;
         _groups = groups;
         _sessions = sessions;
-        _logger = logger;
+        _clock = clock;
         _tracker = tracker;
 
         _options = options;
     }
 
-    public async Task TickAsync(CancellationToken ct = default)
+    private async Task Finish(Session session, CancellationToken ct, bool split = false)
     {
-        DateTime now = DateTime.UtcNow;
-        TimeTrackerOptions options = _options.CurrentValue;
-        TimeSpan gracePeriod = TimeSpan.FromSeconds(options.GracePeriodSeconds);
-        IReadOnlyCollection<RunningProcess> running = _watcher.GetRunningProcesses();
-
-        IReadOnlyList<Group> allGroups = await _groups.GetAllAsync(ct);
-
-        Dictionary<string, Group> processToGroup = new(StringComparer.OrdinalIgnoreCase);
-        foreach (Group group in allGroups.Where(g => !g.IsDeleted))
-        {
-            foreach (GroupTask task in group.Tasks.Where(t => t.IsEnabled))
-            {
-                if (!processToGroup.ContainsKey(task.ProcessName))
-                    processToGroup[task.ProcessName] = group;
-            }
-        }
-
-        IReadOnlyList<Session> activeSessions = await _sessions.GetActiveAsync(ct);
-
-        Group? ResolveGroup(string resourceName)
-        {
-            if (processToGroup.TryGetValue(resourceName, out Group? exactGroup))
-                return exactGroup;
-
-            return allGroups
-                .Where(g => !g.IsDeleted)
-                .SelectMany(g => g.Tasks
-                    .Where(t => t.IsEnabled && TrackedResource.Matches(t.ProcessName, resourceName))
-                    .Select(t => new { Group = g, Specificity = TrackedResource.WebsiteSpecificity(t.ProcessName) }))
-                .OrderByDescending(x => x.Specificity)
-                .Select(x => x.Group)
-                .FirstOrDefault();
-        }
-
-        // 1. Создаём сессии для ресурсов, добавленных в группы
-        foreach (RunningProcess process in running)
-        {
-            Group? group = ResolveGroup(process.ProcessName);
-            if (group is null)
-                continue;
-
-            bool hasActiveSession = activeSessions.Any(s =>
-                s.ProcessName == process.ProcessName);
-
-            if (hasActiveSession)
-                continue;
-
-            Session session = new Session
-            {
-                ProcessName = process.ProcessName,
-                DisplayName = process.DisplayName,
-                StartedAt = now,
-                LastHeartbeatAt = now,
-                IsActive = true
-            };
-            await _sessions.AddAsync(session, ct);
-            _logger.LogInformation("Session started for process {Process} ({DisplayName}) in group {Group}",
-                process.ProcessName, process.DisplayName, group.Name);
-        }
-
-        activeSessions = await _sessions.GetActiveAsync(ct);
-
-        HashSet<string> currentlyActiveProcesses = running
-            .Where(p => ResolveGroup(p.ProcessName) is not null)
-            .Select(p => p.ProcessName)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        // 2. Тикаем только для процессов, которые были в фокусе непрерывно
-        foreach (Session session in activeSessions)
-        {
-            bool wasActive = _tracker.PreviouslyActiveProcesses.Contains(session.ProcessName);
-            bool isActive = currentlyActiveProcesses.Contains(session.ProcessName);
-
-            if (isActive && wasActive)
-            {
-                long elapsedSeconds = (long)(now - session.LastHeartbeatAt).TotalSeconds;
-                if (elapsedSeconds > 0)
-                {
-                    session.AccumulatedSeconds += Math.Min(elapsedSeconds, 1);
-                    session.LastHeartbeatAt = now;
-                    _sessions.Update(session);
-                }
-            }
-            else if (isActive && !wasActive)
-            {
-                session.LastHeartbeatAt = now;
-                _sessions.Update(session);
-                _logger.LogInformation("Process {Process} returned to focus, resetting heartbeat",
-                    session.ProcessName);
-            }
-        }
-
-        // 3. Закрываем сессии, которые перешли через полночь
-        DateTime localNow = DateTime.Now;
-        DateTime todayStart = localNow.Date;
-
-        foreach (Session session in activeSessions.ToList())
-        {
-            DateTime localSessionStart = TimeZoneInfo.ConvertTimeFromUtc(session.StartedAt, TimeZoneInfo.Local);
-
-            if (localSessionStart.Date < todayStart.Date)
-            {
-                // Закрываем сессию на границе дня
-                // Не применяем MinSessionDurationSeconds — это не мусорная сессия
-                session.EndedAt = now;
-                session.IsActive = false;
-                _sessions.Update(session);
-                _logger.LogInformation("Session ended at day boundary for process {Process}. Total: {Seconds}s",
-                    session.ProcessName, session.AccumulatedSeconds);
-            }
-        }
-
-        // 4. Закрываем неактивные сессии (процесс не в фокусе дольше grace period)
-        foreach (Session session in activeSessions)
-        {
-            if (currentlyActiveProcesses.Contains(session.ProcessName))
-                continue;
-
-            if ((now - session.LastHeartbeatAt) > gracePeriod)
-            {
-                session.EndedAt = session.LastHeartbeatAt;
-
-                if (session.AccumulatedSeconds < options.MinActiveSessionDurationSeconds)
-                {
-                    await _sessions.DeleteAsync(session, ct);
-                    _logger.LogInformation("Session deleted for process {Process}: too short ({Seconds}s)",
-                        session.ProcessName, session.AccumulatedSeconds);
-                }
-                else
-                {
-                    session.IsActive = false;
-                    _sessions.Update(session);
-                    _logger.LogInformation("Session ended for process {Process}. Total: {Seconds}s",
-                        session.ProcessName, session.AccumulatedSeconds);
-                }
-            }
-        }
-
-        _tracker.PreviouslyActiveProcesses = currentlyActiveProcesses;
-
-        await _sessions.SaveChangesAsync(ct);
-    }
-
-    public async Task RecoverAsync(CancellationToken ct = default)
-    {
-        IReadOnlyList<Session> active = await _sessions.GetActiveAsync(ct);
-        if (active.Count == 0)
-            return;
-
-        foreach (Session session in active)
+        if (!split && session.AccumulatedSeconds < _options.CurrentValue.MinActiveSessionDurationSeconds)
+            await _sessions.DeleteAsync(session, ct);
+        else
         {
             session.IsActive = false;
             session.EndedAt = session.LastHeartbeatAt;
             _sessions.Update(session);
-            _logger.LogWarning("Recovered dangling session {SessionId} for process {Process}, ended at {EndedAt}",
-                session.Id, session.ProcessName, session.LastHeartbeatAt);
         }
+    }
 
+    public async Task TickAsync(CancellationToken ct = default)
+    {
+        var groups = await _groups.GetAllAsync(ct);
+        var active = await _sessions.GetActiveAsync(ct);
+        var process = _watcher.GetRunningProcesses().FirstOrDefault();
+        var now = _clock.GetUtcNow().UtcDateTime;
+        var stamp = _clock.GetTimestamp();
+        var previous = _tracker.Status;
+        var elapsed = _clock.GetElapsedTime(_tracker.Timestamp, stamp);
+        var wall = now - (previous.SampledAt ?? now);
+        // Missing observations (sleep, a stalled watcher, clock discontinuity) are not focus.
+        bool gap = previous.SampledAt == null || elapsed.TotalSeconds is < 0 or > 5 ||
+            wall <= TimeSpan.Zero || Math.Abs((wall - elapsed).TotalSeconds) > 1;
+        var options = _options.CurrentValue;
+        var midnight = now.ToLocalTime().Date.ToUniversalTime();
+        Group? Match(string name) => groups.Where(g => !g.IsDeleted)
+            .SelectMany(g => g.Tasks.Where(t => t.IsEnabled && TrackedResource.Matches(t.ProcessName, name))
+                .Select(t => (Group: g, Rule: t.ProcessName)))
+            .OrderByDescending(x => TrackedResource.WebsiteSpecificity(x.Rule))
+            .Select(x => x.Group).FirstOrDefault();
+
+        string? name = process?.ProcessName;
+        if (process?.Browser is string browser && (!TrackedResource.IsWebsite(process.ProcessName) || Match(process.ProcessName) == null))
+            name = options.BrowserFallback ? browser : null;
+        var group = name == null ? null : Match(name);
+        if (group == null) name = null;
+
+        var fractions = new Dictionary<Guid, long>();
+        Session? current = null;
+        long carry = 0;
+        var start = now;
+        foreach (var row in active)
+        {
+            bool selected = row.ProcessName == name;
+            bool continuous = !gap && selected && previous.Resource == name && row.LastHeartbeatAt == previous.SampledAt;
+            long fraction = _tracker.Remainders.GetValueOrDefault(row.Id);
+            if (continuous && row.LastHeartbeatAt < midnight)
+            {
+                long before = Math.Clamp((midnight - row.LastHeartbeatAt).Ticks, 0, elapsed.Ticks);
+                row.AccumulatedSeconds += (fraction + before) / TimeSpan.TicksPerSecond;
+                carry = (fraction + before) % TimeSpan.TicksPerSecond + elapsed.Ticks - before;
+                row.LastHeartbeatAt = midnight;
+                await Finish(row, ct, split: true);
+                start = midnight;
+                continue;
+            }
+            if (gap || row.StartedAt < midnight || (!continuous && (now - row.LastHeartbeatAt).TotalSeconds > options.GracePeriodSeconds))
+            {
+                await Finish(row, ct);
+                continue;
+            }
+            if (selected)
+            {
+                current = row;
+                carry = fraction + (continuous ? elapsed.Ticks : 0);
+            }
+            else fractions[row.Id] = fraction;
+        }
+        if (name != null)
+        {
+            if (current == null)
+            {
+                // Release the filtered unique key before inserting the continuation.
+                await _sessions.SaveChangesAsync(ct);
+                current = new Session { ProcessName = name, DisplayName = name.Replace(TrackedResource.WebsitePrefix, ""), StartedAt = start };
+                await _sessions.AddAsync(current, ct);
+            }
+            current.LastHeartbeatAt = now;
+            current.AccumulatedSeconds += carry / TimeSpan.TicksPerSecond;
+            fractions[current.Id] = carry % TimeSpan.TicksPerSecond;
+        }
         await _sessions.SaveChangesAsync(ct);
+        _tracker.Remainders = fractions;
+        _tracker.Timestamp = stamp;
+        _tracker.Status = new(now, name, group?.Id, group?.Name, current?.AccumulatedSeconds ?? 0,
+            current == null ? previous.LastTrackedAt : now);
+    }
+
+    public async Task RecoverAsync(CancellationToken ct = default)
+    {
+        foreach (var row in await _sessions.GetActiveAsync(ct)) await Finish(row, ct);
+        await _sessions.SaveChangesAsync(ct);
+        _tracker.Reset();
     }
 
     public async Task<IReadOnlyList<Session>> GetActiveSessionsAsync(CancellationToken ct = default)
