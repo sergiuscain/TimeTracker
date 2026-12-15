@@ -3,7 +3,6 @@ using System.Runtime.InteropServices;
 
 using System.Windows.Automation;
 using TimeTracker.Core.Abstractions;
-using TimeTracker.Core.Services;
 
 namespace TimeTracker.Infrastructure.ProcessWatcher;
 
@@ -19,18 +18,16 @@ public class WindowsProcessWatcher : IProcessWatcher
     public IReadOnlyCollection<RunningProcess> GetRunningProcesses()
     {
         var window = GetForegroundWindow();
-        if (window == IntPtr.Zero) return [];
-        GetWindowThreadProcessId(window, out uint pid);
+        if (window == IntPtr.Zero || GetWindowThreadProcessId(window, out uint pid) == 0) return [];
         try
         {
             using var process = Process.GetProcessById((int)pid);
             string name = process.ProcessName.ToLowerInvariant();
             var start = process.StartTime.ToUniversalTime();
             if (!IsKnownBrowser(name)) return [new(name, name, start)];
-            var host = TryGetWebsiteHost(window);
-            if (GetForegroundWindow() != window) return [];
-            return host is null ? [new(name, name, start, name)]
-                : [new(TrackedResource.WebsitePrefix + host, host, start, name)];
+            return BrowserWebsiteProbe.ReadProcess(name, start, () => TryGetWebsiteHost(window), () =>
+                GetWindowThreadProcessId(window, out uint currentPid) != 0 && currentPid == pid &&
+                GetForegroundWindow() == window);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
@@ -40,14 +37,14 @@ public class WindowsProcessWatcher : IProcessWatcher
 
     private static bool IsAddressBar(AutomationElement element, AutomationElement window)
     {
-        if (element.Current.IsPassword || element.Current.IsOffscreen || element.Current.HasKeyboardFocus ||
+        if (element.Current.IsPassword || element.Current.IsOffscreen ||
             !ContainsAddressBarHint($"{element.Current.AutomationId} {element.Current.Name}")) return false;
-        // Never take an editable field inside page content, even with an address-like label.
+
         var walker = TreeWalker.RawViewWalker;
         for (var parent = walker.GetParent(element); parent != null; parent = walker.GetParent(parent))
         {
-            if (parent.Current.ControlType == ControlType.Document) return false;
             if (Automation.Compare(parent, window)) return true;
+            if (parent.Current.ControlType == ControlType.Document) return false;
         }
         return false;
     }
@@ -57,30 +54,14 @@ public class WindowsProcessWatcher : IProcessWatcher
         try
         {
             AutomationElement window = AutomationElement.FromHandle(windowHandle);
-            AutomationElementCollection editControls = window.FindAll(
-                TreeScope.Descendants,
-                new OrCondition(
-                    new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit),
-                    new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ComboBox)));
-
-
-            foreach (AutomationElement element in editControls)
-            {
-                if (!IsAddressBar(element, window) || !element.TryGetCurrentPattern(ValuePattern.Pattern, out object valuePattern))
-                    continue;
-
-                string? value = ((ValuePattern)valuePattern).Current.Value;
-                if (string.IsNullOrWhiteSpace(value) ||
-                    !Uri.TryCreate(value, UriKind.Absolute, out Uri? address) ||
-                    (address.Scheme != Uri.UriSchemeHttp && address.Scheme != Uri.UriSchemeHttps) ||
-                    !TrackedResource.TryGetWebsiteHost($"{TrackedResource.WebsitePrefix}{value}", out string host))
-                {
-                    continue;
-                }
-
-                return host;
-            }
-            return null;
+            return BrowserWebsiteProbe.ReadHost(
+                () => BrowserWebsiteProbe.SelectAddressBar(ReadAddressBars(window.FindAll(
+                    TreeScope.Descendants, new AndCondition(
+                        new PropertyCondition(AutomationElement.IsOffscreenProperty, false),
+                        new OrCondition(
+                            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit),
+                            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ComboBox)))), window)),
+                () => ReadDocument(window));
         }
         catch (COMException)
         {
@@ -96,10 +77,64 @@ public class WindowsProcessWatcher : IProcessWatcher
         }
         catch (TimeoutException)
         {
-            // A delayed accessibility provider must not block the monitoring loop.
+            // UI Automation can time out while querying a delayed provider.
         }
 
         return null;
+    }
+
+    private static IEnumerable<(BrowserUrlReading Reading, bool IsFocused)> ReadAddressBars(
+        AutomationElementCollection controls, AutomationElement window)
+    {
+        foreach (AutomationElement element in controls)
+        {
+            if (!IsAddressBar(element, window)) continue;
+            var focused = element.Current.HasKeyboardFocus;
+            yield return (focused
+                ? new(BrowserUrlSource.AddressBar, element.GetRuntimeId(), null)
+                : ReadUrl(element, BrowserUrlSource.AddressBar), focused);
+        }
+    }
+
+    private static BrowserUrlReading? ReadDocument(AutomationElement window)
+    {
+        var document = BrowserWebsiteProbe.SelectTabDocument(
+            GetFocusPath(), element => ClassifyDocumentNode(element, window),
+            HasOneVisibleTabPane);
+        return document == null || document.Current.IsOffscreen
+            ? null
+            : ReadUrl(document, BrowserUrlSource.Document);
+    }
+
+    private static IEnumerable<AutomationElement> GetFocusPath()
+    {
+        var walker = TreeWalker.RawViewWalker;
+        for (var element = AutomationElement.FocusedElement; element != null; element = walker.GetParent(element))
+            yield return element;
+    }
+
+    private static BrowserDocumentNode ClassifyDocumentNode(AutomationElement element, AutomationElement window)
+    {
+        if (Automation.Compare(element, window)) return BrowserDocumentNode.Window;
+        var current = element.Current;
+        bool isDocument = current.ControlType == ControlType.Document;
+        return BrowserWebsiteProbe.ClassifyChromiumNode(
+            current.FrameworkId, isDocument, isDocument ? current.AutomationId : null, current.ClassName);
+    }
+
+    private static bool HasOneVisibleTabPane(AutomationElement contents) =>
+        contents.FindAll(TreeScope.Children, new AndCondition(
+            new PropertyCondition(AutomationElement.IsOffscreenProperty, false),
+            new OrCondition(
+                new PropertyCondition(AutomationElement.ClassNameProperty, "ContentsContainerView"),
+                new PropertyCondition(AutomationElement.ClassNameProperty, "Chrome_WidgetWin_1")))).Count == 1;
+
+    private static BrowserUrlReading ReadUrl(AutomationElement element, BrowserUrlSource source)
+    {
+        string? value = element.TryGetCurrentPattern(ValuePattern.Pattern, out object pattern)
+            ? ((ValuePattern)pattern).Current.Value
+            : null;
+        return new(source, element.GetRuntimeId(), value);
     }
 
     private static bool IsKnownBrowser(string processName) =>

@@ -9,6 +9,7 @@ using TimeTracker.Core.Abstractions;
 using TimeTracker.Core.Entities;
 using TimeTracker.Core.Services;
 using TimeTracker.Infrastructure.Persistence;
+using TimeTracker.Infrastructure.ProcessWatcher;
 using TimeTracker.Infrastructure.Repositories;
 
 var folder = Directory.CreateTempSubdirectory("tt-check-");
@@ -36,6 +37,87 @@ void Check(bool valid, string name)
     if (!valid) throw new Exception(name);
     Console.WriteLine($"OK: {name}");
 }
+var address = new BrowserUrlReading(BrowserUrlSource.AddressBar, [1], "https://example.test/");
+var youtube = new BrowserUrlReading(BrowserUrlSource.Document, [2], "https://www.youtube.com/watch?v=video");
+var emptyWrapper = address with { ElementId = [10], Url = "" };
+var searchWrapper = address with { ElementId = [11], Url = "Search or type a URL" };
+foreach (var readings in new[] { new[] { emptyWrapper, address, searchWrapper }, new[] { searchWrapper, address, emptyWrapper } })
+{
+    Check(BrowserWebsiteProbe.ReadHost(
+        () => BrowserWebsiteProbe.SelectAddressBar(readings.Select(reading => (reading, false))),
+        () => throw new Exception()) == "example.test", "valid address bar wins over blank and search wrappers");
+}
+Check(BrowserWebsiteProbe.ReadHost(
+    () => BrowserWebsiteProbe.SelectAddressBar([(address, false), (searchWrapper, true)]),
+    () => throw new Exception()) == null, "focused address control blocks website attribution");
+Check(BrowserWebsiteProbe.ReadHost(
+    () => BrowserWebsiteProbe.SelectAddressBar([(address, false), (searchWrapper with { Url = "https://other.test/" }, false)]),
+    () => throw new Exception()) == null, "conflicting web URLs block document fallback");
+Check(BrowserWebsiteProbe.ReadHost(
+    () => BrowserWebsiteProbe.SelectAddressBar([(emptyWrapper, false), (searchWrapper, false)]),
+    () => throw new Exception()) == null, "unreadable visible address controls block document fallback");
+
+var control = new BrowserNode();
+var tab = new BrowserNode(IsDocument: true, AutomationId: "RootWebArea", Reading: youtube);
+var frame = tab with { Reading = youtube with { Url = "https://embedded.test/" } };
+var tabView = new BrowserNode(ClassName: "ContentsWebView", IsDocument: true);
+var pane = new BrowserNode(ClassName: "ContentsContainerView");
+var allPanes = new BrowserNode(ClassName: "MultiContentsView");
+var window = new BrowserNode(IsWindow: true);
+BrowserUrlReading? FromFocusPath(params BrowserNode[] path) =>
+    BrowserWebsiteProbe.SelectTabDocument(path,
+        node => node.IsWindow ? BrowserDocumentNode.Window : BrowserWebsiteProbe.ClassifyChromiumNode(
+            node.Framework, node.IsDocument, node.AutomationId, node.ClassName),
+        node => node.VisiblePanes == 1)?.Reading;
+
+Check(FromFocusPath(control, frame, control, tab, tabView, pane, allPanes, window) == youtube,
+    "focus in an iframe resolves to the outer tab document through its native Document wrapper");
+Check(FromFocusPath(control, frame, window) == null, "detached iframe supplies no website");
+Check(FromFocusPath(tab, control, pane, allPanes, window) == null,
+    "a browser panel in the tab container supplies no website");
+Check(FromFocusPath(tab with { Framework = "other" }, tabView, pane, allPanes, window) == null,
+    "an unknown provider's Document value supplies no website");
+Check(FromFocusPath(tab, tabView, pane, allPanes with { VisiblePanes = 2 }, window) == null,
+    "split tab panes leave the selected tab unconfirmed");
+Check(FromFocusPath(tab, tabView, pane, allPanes) == null,
+    "focus path must reach the foreground window");
+Check(FromFocusPath(frame, tabView, pane, allPanes, tab, control, window) == null,
+    "a tab-shaped subtree within a website cannot establish document provenance");
+var browserStart = clock.GetUtcNow().UtcDateTime;
+var fullscreen = BrowserWebsiteProbe.ReadProcess("browser", browserStart,
+    () => BrowserWebsiteProbe.ReadHost(
+        () => BrowserWebsiteProbe.SelectAddressBar([]),
+        () => FromFocusPath(control, tab, tabView, pane, allPanes, window)), () => true).Single();
+Check(fullscreen.ProcessName == "website:www.youtube.com" && fullscreen.Browser == "browser",
+    "fullscreen document maps to website and browser");
+foreach (var (changed, scenario) in new (BrowserUrlReading?, string)[]
+{
+    (youtube with { ElementId = [3] }, "document replaced during same-window tab switch"),
+    (youtube with { Url = "https://www.youtube.com/watch?v=other" }, "same-host navigation during sample"),
+    (youtube with { Url = "https://new-tab.test/" }, "cross-host navigation during sample"),
+    (null, "document disappears during sample")
+})
+{
+    int reads = 0;
+    Check(BrowserWebsiteProbe.ReadHost(() => null, () => reads++ == 0 ? youtube : changed) == null, scenario);
+}
+Check(BrowserWebsiteProbe.ReadHost(() => null, () => youtube with { Url = "about:blank" }) == null,
+    "non-web document has no website");
+Check(BrowserWebsiteProbe.ReadHost(() => null, () => null) == null,
+    "missing document never reuses a previous URL");
+int addressReads = 0;
+Check(BrowserWebsiteProbe.ReadHost(
+    () => addressReads++ == 0 ? null : address with { Url = null },
+    () => youtube) == null, "newly appearing address control blocks stale document selection");
+Check(BrowserWebsiteProbe.ReadProcess("browser", browserStart, () => null, () => true)
+    .Single().ProcessName == "browser", "missing website preserves browser fallback");
+bool foreground = true;
+Check(BrowserWebsiteProbe.ReadProcess("browser", browserStart, () =>
+{
+    foreground = false;
+    return "www.youtube.com";
+}, () => foreground).Count == 0, "window change during URL read discards sample");
+
 foreach (int ms in new[] { 0, 990, 1010, 990, 1010 }) await Tick(ms);
 Check(tracker.Status.Seconds == 4, "fractional ticks");
 await Tick(2000);
@@ -85,6 +167,9 @@ File.WriteAllText(file, "{");
 Check(controller.Preview(id) is BadRequestObjectResult, "truncated backup");
 db.Dispose();
 folder.Delete(true);
+
+sealed record BrowserNode(string ClassName = "", string Framework = "Chrome", bool IsDocument = false,
+    string? AutomationId = null, bool IsWindow = false, BrowserUrlReading? Reading = null, int VisiblePanes = 1);
 
 sealed class Clock : TimeProvider
 {
