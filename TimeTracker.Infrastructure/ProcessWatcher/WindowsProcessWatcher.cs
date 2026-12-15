@@ -1,14 +1,16 @@
 ﻿using System.Diagnostics;
 using System.Runtime.InteropServices;
+using TimeTracker.Core.Services;
 
 using System.Windows.Automation;
 using TimeTracker.Core.Abstractions;
-using TimeTracker.Core.Services;
 
 namespace TimeTracker.Infrastructure.ProcessWatcher;
 
 public class WindowsProcessWatcher : IProcessWatcher
 {
+    private readonly BrowserWebsiteCache _websiteCache = new();
+
     // --- P/Invoke для работы с окнами Windows ---
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
@@ -27,7 +29,7 @@ public class WindowsProcessWatcher : IProcessWatcher
             string name = process.ProcessName.ToLowerInvariant();
             var start = process.StartTime.ToUniversalTime();
             if (!IsKnownBrowser(name)) return [new(name, name, start)];
-            var host = TryGetWebsiteHost(window);
+            var host = _websiteCache.GetOrRemember((int)pid, start, TryGetWebsiteHost(window));
             if (GetForegroundWindow() != window) return [];
             return host is null ? [new(name, name, start, name)]
                 : [new(TrackedResource.WebsitePrefix + host, host, start, name)];

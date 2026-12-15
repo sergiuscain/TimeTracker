@@ -36,6 +36,13 @@ void Check(bool valid, string name)
     if (!valid) throw new Exception(name);
     Console.WriteLine($"OK: {name}");
 }
+var websiteCache = new BrowserWebsiteCache();
+var browserStarted = DateTime.UtcNow;
+Check(websiteCache.GetOrRemember(123, browserStarted, "youtube.com") == "youtube.com" &&
+      websiteCache.GetOrRemember(123, browserStarted, null) == "youtube.com",
+    "website retained when browser address bar is hidden");
+Check(websiteCache.GetOrRemember(123, browserStarted.AddSeconds(1), null) == null,
+    "website cache cleared when browser process restarts");
 foreach (int ms in new[] { 0, 990, 1010, 990, 1010 }) await Tick(ms);
 Check(tracker.Status.Seconds == 4, "fractional ticks");
 await Tick(2000);
