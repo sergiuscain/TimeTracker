@@ -72,6 +72,27 @@ var move = new GroupsController(new GroupService(repo));
 Check(await move.Move(group.Id, group.Tasks[0].Id, other.Id, repo, default) is NoContentResult, "move rule");
 db.ChangeTracker.Clear();
 Check(db.GroupTasks.Single(t => t.ProcessName == "code").GroupId == other.Id, "move persisted");
+var boundaryStart = DateTime.Now.Date.AddDays(-1).AddHours(23).AddMinutes(59).ToUniversalTime();
+var boundaryEnd = boundaryStart.AddMinutes(2);
+var boundarySession = new Session
+{
+    ProcessName = "code",
+    StartedAt = boundaryStart,
+    EndedAt = boundaryEnd,
+    LastHeartbeatAt = boundaryEnd,
+    AccumulatedSeconds = 120,
+    IsActive = false
+};
+db.Sessions.Add(boundarySession);
+db.SaveChanges();
+var statsService = new StatsService(new SessionRepository(db), repo);
+var previousDayStats = await statsService.GetStatsAsync(new(TimeTracker.Core.Enums.StatsPeriod.Day, -1));
+var currentDayStats = await statsService.GetStatsAsync(new(TimeTracker.Core.Enums.StatsPeriod.Day));
+Check(previousDayStats.Groups.Sum(x => x.TotalSeconds) == 120 && currentDayStats.Groups.Count == 0,
+    "cross-boundary session attributed to its start day");
+db.Sessions.Remove(boundarySession);
+db.SaveChanges();
+db.ChangeTracker.Clear();
 var controller = new BackupsController(db, tracker);
 JsonElement Result(IActionResult action) => JsonSerializer.SerializeToElement(((OkObjectResult)action).Value);
 var id = Result(controller.Create(new() { [group.Id] = new("minimum", 30) })).GetProperty("id").GetGuid();
