@@ -1,4 +1,5 @@
-﻿using TimeTracker.Core.Abstractions;
+﻿using System.Text.Json;
+using TimeTracker.Core.Abstractions;
 
 namespace TimeTracker.Api.Workers;
 
@@ -25,12 +26,13 @@ public class MonitoringWorker : BackgroundService
         {
             await using AsyncServiceScope scope = _scopeFactory.CreateAsyncScope();
             await _gate.WaitAsync(stoppingToken);
+            string? discoveredApplication = null;
             try
             {
                 ISessionService sessionService = scope.ServiceProvider.GetRequiredService<ISessionService>();
                 if (recover) await sessionService.RecoverAsync(stoppingToken);
                 recover = false;
-                await sessionService.TickAsync(stoppingToken);
+                discoveredApplication = await sessionService.TickAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -42,6 +44,19 @@ public class MonitoringWorker : BackgroundService
                 _logger.LogError(ex, "Tick failed");
             }
             finally { _gate.Release(); }
+
+            // The desktop process reads this line from the sidecar's redirected stdout.
+            if (discoveredApplication is not null)
+            {
+                try
+                {
+                    Console.WriteLine($"TIMETRACKER_NEW_APPLICATION {JsonSerializer.Serialize(discoveredApplication)}");
+                }
+                catch (IOException ex)
+                {
+                    _logger.LogWarning(ex, "Could not report application discovery to the desktop");
+                }
+            }
         }
     }
 }

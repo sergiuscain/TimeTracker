@@ -50,6 +50,7 @@ internal static class DiscoveryChecks
         var settings = new Settings();
         settings.CurrentValue.MinActiveSessionDurationSeconds = 10;
         var tracker = new ActiveProcessTracker();
+        var discoveries = new List<string>();
         async Task Tick(string name, int ms = 1000, string? browser = null, bool recover = false)
         {
             clock.Advance(ms);
@@ -57,7 +58,7 @@ internal static class DiscoveryChecks
             using var scope = new AppDbContext(options);
             var service = new SessionService(watcher, new GroupRepository(scope), new SessionRepository(scope), clock, settings, tracker);
             if (recover) await service.RecoverAsync();
-            else await service.TickAsync();
+            else if (await service.TickAsync() is { } discovered) discoveries.Add(discovered);
         }
 
         await Tick("archiveapp");
@@ -70,12 +71,15 @@ internal static class DiscoveryChecks
         await Tick("timetracker");
         check(!await db.DiscoveredApplications.AnyAsync(a => a.Decision == ApplicationDecision.Pending),
             "legacy applications, websites, recognized browsers and TimeTracker do not produce prompts");
+        check(discoveries.Count == 0, "only new applications produce discovery events");
 
         await Tick("NewGame");
         for (int i = 0; i < 10; i++) await Tick("newgame");
         await Tick("newgame", 60000); // The prior 10 seconds are kept; the gap adds nothing.
         await Tick("newgame");
         await Tick("newgame", recover: true);
+        await Tick("newgame");
+        check(discoveries.SequenceEqual(new[] { "newgame" }), "first discovery emits once across repeated ticks and recovery");
         check(await db.DiscoveredApplications.CountAsync(app => app.Decision == ApplicationDecision.Pending) == 1
             && await db.Sessions.Where(s => s.ProcessName == "newgame").SumAsync(s => s.AccumulatedSeconds) == 10,
             "one case-insensitive prompt survives recovery, preserving confirmed time and the minimum duration");
@@ -144,6 +148,7 @@ internal static class DiscoveryChecks
             && await db.DiscoveredApplications.AnyAsync(app => app.ProcessName == "игра" && app.Decision == ApplicationDecision.Known)
             && await db.Sessions.AnyAsync(s => s.ProcessName == "latergame" && !s.IsActive && s.AccumulatedSeconds == 10),
             "backup from migrated data restores Unicode names, decisions and pending activity");
+        await Tick("latergame");
         check(await apps.Decide(new("latergame", null), default) is NoContentResult
             && !await db.Sessions.AnyAsync(s => s.ProcessName == "latergame")
             && backups.Restore(new(backupId, digest, new())) is OkObjectResult
@@ -162,6 +167,8 @@ internal static class DiscoveryChecks
         check(backups.Restore(new(legacyId, legacyDigest, new())) is OkObjectResult
             && await db.DiscoveredApplications.CountAsync(app => app.Decision == ApplicationDecision.Known) == 4,
             "legacy backup restoration recognizes its historical apps without prompting");
+        check(discoveries.SequenceEqual(new[] { "newgame", "skipgame", "latergame" }),
+            "decisions and backup restores do not emit discovery events");
 
         await db.Database.MigrateAsync("20261208091636_InitialCreate");
         check(await db.Sessions.AnyAsync(s => s.ProcessName == "legacyapp"),

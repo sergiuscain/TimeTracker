@@ -4,7 +4,8 @@ namespace TimeTracker.Core.Abstractions;
 
 public interface ISessionService
 {
-    Task TickAsync(CancellationToken ct = default);
+    // Returns the process name when this tick saves a new application discovery.
+    Task<string?> TickAsync(CancellationToken ct = default);
     Task RecoverAsync(CancellationToken ct = default);
     Task<IReadOnlyList<Session>> GetActiveSessionsAsync(CancellationToken ct = default);
     Task<IReadOnlyList<Session>> GetSessionsAsync(DateTime fromUtc, DateTime toUtc, CancellationToken ct = default);

@@ -7,6 +7,8 @@ use tauri::{
     AppHandle, Emitter, Manager,
 };
 use tauri_plugin_autostart::MacosLauncher;
+#[cfg(windows)]
+use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_shell::ShellExt;
 
 #[derive(Deserialize, Serialize)]
@@ -290,9 +292,23 @@ fn show_main_window(app: &AppHandle) {
     }
 }
 
+#[cfg(any(windows, test))]
+fn discovered_application(line: &[u8]) -> Option<String> {
+    let payload = line.strip_prefix(b"TIMETRACKER_NEW_APPLICATION ")?;
+    let name: String = serde_json::from_slice(payload).ok()?;
+    if name.trim().is_empty() {
+        return None;
+    }
+    Some(name)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_notification::init());
+
+    builder
         .invoke_handler(tauri::generate_handler![
             exit_app,
             hide_main_window,
@@ -308,6 +324,18 @@ pub fn run() {
             Some(vec![]),
         ))
         .setup(|app| {
+            #[cfg(windows)]
+            let desktop = {
+                let app_handle = app.handle().clone();
+                let activation_handle = app_handle.clone();
+                app.notification().on_action(move |action| {
+                    if action.action_id() == "tap" {
+                        show_main_window(&activation_handle);
+                    }
+                })?;
+                app_handle
+            };
+
             // Запускаем .NET бэкенд
             let sidecar = app
                 .shell()
@@ -323,6 +351,20 @@ pub fn run() {
                 while let Some(event) = rx.recv().await {
                     match event {
                         tauri_plugin_shell::process::CommandEvent::Stdout(line) => {
+                            #[cfg(windows)]
+                            if let Some(name) = discovered_application(&line) {
+                                if let Err(error) = desktop
+                                    .notification()
+                                    .builder()
+                                    .title(format!("Новое приложение · {name}"))
+                                    .body("Откройте TimeTracker, чтобы выбрать группу или отказаться от отслеживания.")
+                                    .sound("Default")
+                                    .show()
+                                {
+                                    log::warn!("Failed to prepare the new application notification: {error}");
+                                }
+                                continue;
+                            }
                             println!("[Backend] {}", String::from_utf8_lossy(&line));
                         }
                         tauri_plugin_shell::process::CommandEvent::Stderr(line) => {
@@ -405,6 +447,18 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_only_application_discovery_events() {
+        assert_eq!(
+            discovered_application(b"TIMETRACKER_NEW_APPLICATION \"\\u0418\\u0433\\u0440\\u0430 & Co\"\r\n")
+                .as_deref(),
+            Some("Игра & Co")
+        );
+        assert_eq!(discovered_application(b"Server started"), None);
+        assert_eq!(discovered_application(b"TIMETRACKER_NEW_APPLICATION null"), None);
+        assert_eq!(discovered_application(b"TIMETRACKER_NEW_APPLICATION \" \""), None);
+    }
 
     #[test]
     fn settings_write_preserves_other_config_and_replaces_existing_file() {
