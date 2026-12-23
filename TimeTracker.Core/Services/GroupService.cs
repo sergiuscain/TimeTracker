@@ -77,6 +77,14 @@ public class GroupService : IGroupService
             ProcessName = normalized,
             DisplayName = displayName.Trim()
         };
+        if (!TrackedResource.IsWebsite(normalized))
+        {
+            var application = await _repo.FindApplicationAsync(normalized, ct);
+            if (application is null)
+                _repo.AddApplication(new() { ProcessName = normalized, Decision = ApplicationDecision.Known });
+            else
+                application.Decision = ApplicationDecision.Known;
+        }
         group.Tasks.Add(task);   // EF сам пометит как Added
         await _repo.SaveChangesAsync(ct);
         return task;

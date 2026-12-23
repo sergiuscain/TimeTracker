@@ -17,6 +17,22 @@ namespace TimeTracker.Infrastructure.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.15");
 
+            modelBuilder.Entity("TimeTracker.Core.Entities.DiscoveredApplication", b =>
+                {
+                    b.Property<string>("ProcessName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Decision")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("FirstSeenAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("ProcessName");
+
+                    b.ToTable("DiscoveredApplications");
+                });
+
             modelBuilder.Entity("TimeTracker.Core.Entities.Group", b =>
                 {
                     b.Property<Guid>("Id")

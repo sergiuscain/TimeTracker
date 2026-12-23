@@ -8,6 +8,6 @@
   <ItemGroup>
     <ProjectReference Include="../../TimeTracker.Core/TimeTracker.Core.csproj" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />
-    <Compile Include="../../TimeTracker.Infrastructure/Persistence/**/*.cs;../../TimeTracker.Infrastructure/Repositories/*.cs;../../TimeTracker.Api/ConfigHelper.cs;../../TimeTracker.Api/Contracts/*.cs;../../TimeTracker.Api/Controllers/*.cs" />
+    <Compile Include="../../TimeTracker.Infrastructure/Persistence/**/*.cs;../../TimeTracker.Infrastructure/Migrations/*.cs;../../TimeTracker.Infrastructure/Repositories/*.cs;../../TimeTracker.Api/ConfigHelper.cs;../../TimeTracker.Api/Contracts/*.cs;../../TimeTracker.Api/Controllers/*.cs" />
   </ItemGroup>
 </Project>

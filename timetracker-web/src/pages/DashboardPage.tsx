@@ -74,7 +74,7 @@ function formatPeriodLabel(period: Period, now: Date): string {
     }
 }
 
-export function DashboardPage({ open }: { open: (selection: Selection) => void }) {
+export function DashboardPage({ open, applicationsRevision }: { open: (selection: Selection) => void; applicationsRevision: number }) {
     const [revision, refresh] = useState(0);
     useEffect(() => {
         let day = new Date().toDateString();
@@ -108,7 +108,7 @@ export function DashboardPage({ open }: { open: (selection: Selection) => void }
             .catch((e) => { if (current) { setStats(null); setError(e instanceof Error ? e.message : "Ошибка"); } })
             .finally(() => { if (current) setLoading(false); });
         return () => { current = false; };
-    }, [period, offset, revision]);
+    }, [period, offset, revision, applicationsRevision]);
 
     const visibleGroups = (stats?.groups ?? []).filter((g) => !hiddenGroups.has(g.groupId));
     const totalSeconds = visibleGroups.reduce((s, g) => s + g.totalSeconds, 0);

@@ -20,7 +20,7 @@ export const settingsApi = {
 };
 
 export const groupsApi = {
-    getAll: () => api.get<Group[]>("/groups"),
+    getAll: (signal?: AbortSignal) => api.get<Group[]>("/groups", signal),
     create: (name: string, color: string) =>
         api.post<Group>("/groups", { name, color }),
     update: (id: string, name: string, color: string) =>
@@ -34,13 +34,13 @@ export const groupsApi = {
 
 export const processesApi = {
     getRunning: () => api.get<RunningProcess[]>("/processes/running"),
-    getAll: () => api.get<RunningProcess[]>("/processes/all"), // <-- Добавили этот метод
+    getAll: (signal?: AbortSignal) => api.get<RunningProcess[]>("/processes/all", signal),
 };
 
 export const sessionsApi = {
     getActive: () => api.get<Session[]>("/sessions/active"),
-    getRange: (from: string, to: string) =>
-        api.get<Session[]>(`/sessions?from=${from}&to=${to}`),
+    getRange: (from: string, to: string, signal?: AbortSignal) =>
+        api.get<Session[]>(`/sessions?from=${from}&to=${to}`, signal),
     remove: (id: string) => api.delete<void>(`/sessions/${id}`),
 };
 

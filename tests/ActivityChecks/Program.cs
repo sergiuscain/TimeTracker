@@ -111,6 +111,7 @@ File.WriteAllText(file, File.ReadAllText(file).Replace("minimum", "maximum"));
 Check(controller.Preview(id) is BadRequestObjectResult, "checksum");
 File.WriteAllText(file, "{");
 Check(controller.Preview(id) is BadRequestObjectResult, "truncated backup");
+await DiscoveryChecks.RunAsync(folder.FullName, Check);
 db.Dispose();
 folder.Delete(true);
 
