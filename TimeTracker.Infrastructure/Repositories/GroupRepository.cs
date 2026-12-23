@@ -41,6 +41,12 @@ public class GroupRepository : IGroupRepository
             .ToListAsync(ct);
     }
 
+    public async Task<DiscoveredApplication?> FindApplicationAsync(string processName, CancellationToken ct = default) =>
+        await _db.DiscoveredApplications.FindAsync([processName], ct);
+
+    public void AddApplication(DiscoveredApplication application) =>
+        _db.DiscoveredApplications.Add(application);
+
     public async Task AddAsync(Group group, CancellationToken ct = default)
     {
         await _db.Groups.AddAsync(group, ct);

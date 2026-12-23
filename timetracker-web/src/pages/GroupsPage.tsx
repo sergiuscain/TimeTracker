@@ -1,6 +1,6 @@
 import { api } from "@/api/client";
 import { statsApi } from "@/api/endpoints";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { groupsApi, processesApi } from "@/api/endpoints";
 import type { Group, RunningProcess } from "@/api/types";
 import { Button } from "@/components/ui/button";
@@ -84,13 +84,15 @@ function ColorPalettePicker({
     );
 }
 
-export function GroupsPage() {
+export function GroupsPage({ applicationsRevision }: { applicationsRevision: number }) {
     const [groups, setGroups] = useState<Group[]>([]);
-    const [selectedGroup, setSelectedGroup] = useState<Group | null>(null);
+    const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
+    const selectedGroup = groups.find((group) => group.id === selectedGroupId) ?? groups[0];
     const [processes, setProcesses] = useState<RunningProcess[]>([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const request = useRef<AbortController | null>(null);
 
     const [creating, setCreating] = useState(false);
     const [newName, setNewName] = useState("");
@@ -101,15 +103,20 @@ export function GroupsPage() {
     const [editName, setEditName] = useState("");
     const [editColor, setEditColor] = useState("#3b82f6");
 
-    async function load(isRefresh = false) {
+    const load = useCallback(async (isRefresh = false) => {
+        request.current?.abort();
+        const controller = new AbortController();
+        request.current = controller;
+        const { signal } = controller;
         if (isRefresh) setRefreshing(true);
         else setLoading(true);
         setError(null);
         try {
             const [gs, ps] = await Promise.all([
-                groupsApi.getAll(),
-                processesApi.getAll(),
+                groupsApi.getAll(signal),
+                processesApi.getAll(signal),
             ]);
+            if (signal.aborted) return;
 
             const sortedProcesses = [...ps].sort((a, b) =>
                 a.displayName.localeCompare(b.displayName)
@@ -117,21 +124,21 @@ export function GroupsPage() {
 
             setGroups(gs);
             setProcesses(sortedProcesses);
-            setSelectedGroup((prev) => {
-                const updated = prev ? gs.find((g) => g.id === prev.id) ?? gs[0] : gs[0];
-                return updated ?? null;
-            });
+            setSelectedGroupId((id) => gs.some((group) => group.id === id) ? id : gs[0]?.id ?? null);
         } catch (e) {
-            setError(e instanceof Error ? e.message : "Ошибка загрузки");
+            if (!signal.aborted) setError(e instanceof Error ? e.message : "Ошибка загрузки");
         } finally {
-            setLoading(false);
-            setRefreshing(false);
+            if (!signal.aborted) {
+                setLoading(false);
+                setRefreshing(false);
+            }
         }
-    }
+    }, []);
 
     useEffect(() => {
-        load();
-    }, []);
+        void load();
+        return () => request.current?.abort();
+    }, [applicationsRevision, load]);
 
     async function handleCreate() {
         const name = newName.trim();
@@ -141,8 +148,8 @@ export function GroupsPage() {
             setNewName("");
             setNewColor("#3b82f6");
             setCreating(false);
+            setSelectedGroupId(group.id);
             await load(true);
-            setSelectedGroup(group);
         } catch (e) {
             setError(e instanceof Error ? e.message : "Ошибка создания");
         }
@@ -152,7 +159,6 @@ export function GroupsPage() {
         if (!confirm(`Удалить группу «${group.name}»? Сессии сохранятся.`)) return;
         try {
             await groupsApi.delete(group.id);
-            if (selectedGroup?.id === group.id) setSelectedGroup(null);
             await load(true);
         } catch (e) {
             setError(e instanceof Error ? e.message : "Ошибка удаления");
@@ -333,7 +339,7 @@ export function GroupsPage() {
                             <div className="flex items-center gap-1">
                                 <Button
                                     variant={selectedGroup?.id === g.id ? "default" : "outline"}
-                                    onClick={() => setSelectedGroup(g)}
+                                    onClick={() => setSelectedGroupId(g.id)}
                                 >
                                     <span
                                         className="w-2.5 h-2.5 rounded-full mr-2 shadow-sm"

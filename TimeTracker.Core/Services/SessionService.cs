@@ -46,7 +46,7 @@ public class SessionService : ISessionService
     public async Task TickAsync(CancellationToken ct = default)
     {
         var groups = await _groups.GetAllAsync(ct);
-        var active = await _sessions.GetActiveAsync(ct);
+        var active = await _sessions.GetActiveAsync(ct, includePending: true);
         var process = _watcher.GetRunningProcesses().FirstOrDefault();
         var now = _clock.GetUtcNow().UtcDateTime;
         var stamp = _clock.GetTimestamp();
@@ -68,7 +68,21 @@ public class SessionService : ISessionService
         if (process?.Browser is string browser && (!TrackedResource.IsWebsite(process.ProcessName) || Match(process.ProcessName) == null))
             name = options.BrowserFallback ? browser : null;
         var group = name == null ? null : Match(name);
-        if (group == null) name = null;
+        bool pending = false;
+        // Website observations and browser fallback keep their existing rule-only behavior.
+        if (group == null && process is { Browser: null } && name is not null &&
+            !string.IsNullOrWhiteSpace(name) && !TrackedResource.IsWebsite(name.Trim()))
+        {
+            name = TrackedResource.NormalizeTaskName(name);
+            if (name != "timetracker")
+            {
+                var app = await _groups.FindApplicationAsync(name, ct);
+                if (app is null)
+                    _groups.AddApplication(new() { ProcessName = name, FirstSeenAt = now, Decision = ApplicationDecision.Pending });
+                pending = app is null || app.Decision == ApplicationDecision.Pending;
+            }
+        }
+        if (group == null && !pending) name = null;
 
         var fractions = new Dictionary<Guid, long>();
         Session? current = null;
@@ -118,12 +132,12 @@ public class SessionService : ISessionService
         _tracker.Remainders = fractions;
         _tracker.Timestamp = stamp;
         _tracker.Status = new(now, name, group?.Id, group?.Name, current?.AccumulatedSeconds ?? 0,
-            current == null ? previous.LastTrackedAt : now);
+            group == null ? previous.LastTrackedAt : now, pending);
     }
 
     public async Task RecoverAsync(CancellationToken ct = default)
     {
-        foreach (var row in await _sessions.GetActiveAsync(ct)) await Finish(row, ct);
+        foreach (var row in await _sessions.GetActiveAsync(ct, includePending: true)) await Finish(row, ct);
         await _sessions.SaveChangesAsync(ct);
         _tracker.Reset();
     }

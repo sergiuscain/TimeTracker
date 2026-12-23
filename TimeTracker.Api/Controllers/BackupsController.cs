@@ -15,18 +15,25 @@ public sealed class BackupsController(AppDbContext db, ActiveProcessTracker trac
 {
     public record Goal(string Mode, int Minutes);
     public record Snapshot(int Version, DateTime Created, List<Group> Groups, List<Session> Sessions,
-        AppSettingsResponse Settings, Dictionary<Guid, Goal> Goals);
+        AppSettingsResponse Settings, Dictionary<Guid, Goal> Goals,
+        List<DiscoveredApplication>? DiscoveredApplications = null);
     public record RestoreRequest(Guid Id, string Digest, Dictionary<Guid, Goal> CurrentGoals);
     private static string Folder => Path.Combine(Path.GetDirectoryName(ConfigHelper.GetConfigPath())!, "Backups");
     private static string Filename(Guid id) => Path.Combine(Folder, $"{id:D}.json");
     private static string Digest(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
 
-    private static bool Valid(Snapshot data) => data is { Version: 1, Groups: not null, Sessions: not null, Goals: not null, Settings: not null }
+    private static bool Valid(Snapshot data) => data is { Version: 1 or 2, Groups: not null, Sessions: not null, Goals: not null, Settings: not null }
         && data.Created != default && data.Groups.All(g => g != null && g.Id != Guid.Empty && !string.IsNullOrWhiteSpace(g.Name)
             && g.Color != null && g.Tasks != null && g.Tasks.All(t => t != null && t.GroupId == g.Id && t.Id != Guid.Empty
                 && !string.IsNullOrWhiteSpace(t.ProcessName) && t.DisplayName != null))
         && data.Sessions.All(s => s != null && s.Id != Guid.Empty && s.StartedAt != default && s.AccumulatedSeconds >= 0
             && !string.IsNullOrWhiteSpace(s.ProcessName) && s.LastHeartbeatAt >= s.StartedAt && s.IsActive == (s.EndedAt == null))
+        && (data.Version == 1 || data.DiscoveredApplications is not null
+            && data.DiscoveredApplications.All(app => app != null && !string.IsNullOrWhiteSpace(app.ProcessName)
+                && !TrackedResource.IsWebsite(app.ProcessName)
+                && app.ProcessName == TrackedResource.NormalizeTaskName(app.ProcessName)
+                && Enum.IsDefined(app.Decision))
+            && data.DiscoveredApplications.Select(app => app.ProcessName).Distinct().Count() == data.DiscoveredApplications.Count)
         && data.Goals.Values.All(g => g is { Mode: "minimum" or "maximum", Minutes: > 0 and <= 10080 })
         && data.Settings is { GracePeriodSeconds: >= 0 and <= 3600, MinActiveSessionDurationSeconds: >= 0 and <= 3600,
             Theme: null or "graphite" or "aurora" or "amethyst" or "cloud" or "sand", CloseBehavior: null or "exit" or "minimizeToTray" };
@@ -47,9 +54,10 @@ public sealed class BackupsController(AppDbContext db, ActiveProcessTracker trac
 
     private Guid Save(Dictionary<Guid, Goal> goals)
     {
-        var data = new Snapshot(1, DateTime.UtcNow,
+        var data = new Snapshot(2, DateTime.UtcNow,
             db.Groups.IgnoreQueryFilters().AsNoTracking().Include(g => g.Tasks).ToList(),
-            db.Sessions.AsNoTracking().ToList(), SettingsController.Current(), goals);
+            db.Sessions.AsNoTracking().ToList(), SettingsController.Current(), goals,
+            db.DiscoveredApplications.AsNoTracking().ToList());
         if (!Valid(data)) throw new InvalidDataException("Проверьте данные, настройки и цели.");
         Directory.CreateDirectory(Folder);
         var id = Guid.NewGuid();
@@ -93,6 +101,15 @@ public sealed class BackupsController(AppDbContext db, ActiveProcessTracker trac
         }
     }
 
+    private static IEnumerable<DiscoveredApplication> KnownApplications(Snapshot data) =>
+        data.Groups.SelectMany(group => group.Tasks.Select(task => task.ProcessName))
+            .Concat(data.Sessions.Select(session => session.ProcessName))
+            .Select(name => name.Trim())
+            .Where(name => !TrackedResource.IsWebsite(name))
+            .Select(TrackedResource.NormalizeTaskName)
+            .Distinct()
+            .Select(name => new DiscoveredApplication { ProcessName = name, Decision = ApplicationDecision.Known });
+
     [HttpPost("restore")]
     public IActionResult Restore(RestoreRequest request)
     {
@@ -101,11 +118,13 @@ public sealed class BackupsController(AppDbContext db, ActiveProcessTracker trac
         using var tx = db.Database.BeginTransaction();
         var rollback = Save(request.CurrentGoals);
         db.Sessions.ExecuteDelete();
+        db.DiscoveredApplications.ExecuteDelete();
         db.GroupTasks.IgnoreQueryFilters().ExecuteDelete();
         db.Groups.IgnoreQueryFilters().ExecuteDelete();
         // Bulk deletes bypass EF's identity map.
         db.ChangeTracker.Clear();
         db.Groups.AddRange(data.Groups);
+        db.DiscoveredApplications.AddRange(data.Version == 2 ? data.DiscoveredApplications! : KnownApplications(data));
         foreach (var row in data.Sessions)
         {
             if (row.IsActive && row.AccumulatedSeconds < data.Settings.MinActiveSessionDurationSeconds) continue;

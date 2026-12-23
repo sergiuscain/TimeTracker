@@ -4,7 +4,7 @@ namespace TimeTracker.Core.Abstractions;
 
 public interface ISessionRepository
 {
-    Task<IReadOnlyList<Session>> GetActiveAsync(CancellationToken ct = default);
+    Task<IReadOnlyList<Session>> GetActiveAsync(CancellationToken ct = default, bool includePending = false);
     Task<Session?> GetByIdAsync(Guid id, CancellationToken ct = default);
     Task<IReadOnlyList<Session>> GetRangeAsync(DateTime fromUtc, DateTime toUtc, CancellationToken ct = default);
     Task AddAsync(Session session, CancellationToken ct = default);

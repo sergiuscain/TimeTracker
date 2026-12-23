@@ -1,3 +1,4 @@
+import { NewApplications } from "@/components/NewApplications";
 import { Focus, type Selection } from "@/components/Focus";
 import { useEffect, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
@@ -33,6 +34,7 @@ type Tab = "dashboard" | "sessions" | "groups" | "settings" | "about";
 
 function AppShell() {
   const [tab, setTab] = useState<Tab>("dashboard");
+  const [applicationsRevision, setApplicationsRevision] = useState(0);
   const [selection, select] = useState<Selection>();
   function open(selection: Selection) { select(selection); setTab("sessions"); }
   const [closeDialogOpen, setCloseDialogOpen] = useState(false);
@@ -158,9 +160,13 @@ function AppShell() {
           </header>
 
           <div className="app-page-content">
-            {tab === "groups" && <GroupsPage />}
-            {tab === "dashboard" && <DashboardPage open={open} />}
-            {tab === "sessions" && <SessionsPage key={JSON.stringify(selection)} selection={selection} />}
+            <NewApplications
+              openGroups={() => { select(undefined); setTab("groups"); }}
+              onAssigned={() => setApplicationsRevision((value) => value + 1)}
+            />
+            {tab === "groups" && <GroupsPage applicationsRevision={applicationsRevision} />}
+            {tab === "dashboard" && <DashboardPage applicationsRevision={applicationsRevision} open={open} />}
+            {tab === "sessions" && <SessionsPage key={JSON.stringify(selection)} applicationsRevision={applicationsRevision} selection={selection} />}
             {tab === "settings" && <SettingsPage />}
             {tab === "about" && <AboutPage />}
           </div>

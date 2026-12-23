@@ -1,5 +1,5 @@
 import type { Selection } from "@/components/Focus";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { groupsApi, sessionsApi } from "@/api/endpoints";
 import type { Group, Session } from "@/api/types";
 import { Button } from "@/components/ui/button";
@@ -25,13 +25,25 @@ function formatDuration(seconds: number): string {
     return `${s}с`;
 }
 
-export function SessionsPage({ selection }: { selection?: Selection }) {
+function findGroupForResource(name: string, source: Group[]) {
+    return source.filter(g => !g.isDeleted).flatMap(group => group.tasks
+        .filter(t => t.isEnabled && (t.processName === name || (name.startsWith("website:") &&
+            t.processName.startsWith("website:") && name.endsWith("." + t.processName.slice(8)))))
+        .map(task => ({ group, task }))).sort((a,b) => b.task.processName.length - a.task.processName.length)[0];
+}
+
+export function SessionsPage({ selection, applicationsRevision }: { selection?: Selection; applicationsRevision: number }) {
     const [sessions, setSessions] = useState<Session[]>([]);
     const [groups, setGroups] = useState<Group[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const request = useRef<AbortController | null>(null);
 
-    async function load() {
+    const load = useCallback(async () => {
+        request.current?.abort();
+        const controller = new AbortController();
+        request.current = controller;
+        const { signal } = controller;
         setLoading(true);
         setError(null);
         try {
@@ -40,9 +52,10 @@ export function SessionsPage({ selection }: { selection?: Selection }) {
             if (selection) now.setDate(now.getDate() + 1);
             else from.setDate(from.getDate() - 30);
             const [ss, gs] = await Promise.all([
-                sessionsApi.getRange(from.toISOString(), now.toISOString()),
-                groupsApi.getAll(),
+                sessionsApi.getRange(from.toISOString(), now.toISOString(), signal),
+                groupsApi.getAll(signal),
             ]);
+            if (signal.aborted) return;
             setSessions(selection ? ss.filter(row => {
                 const stamp = Date.parse(row.startedAt.endsWith("Z") ? row.startedAt : row.startedAt + "Z");
                 return stamp >= from.getTime() && stamp < now.getTime() &&
@@ -51,15 +64,16 @@ export function SessionsPage({ selection }: { selection?: Selection }) {
             }) : ss);
             setGroups(gs);
         } catch (e) {
-            setError(e instanceof Error ? e.message : "Ошибка загрузки");
+            if (!signal.aborted) setError(e instanceof Error ? e.message : "Ошибка загрузки");
         } finally {
-            setLoading(false);
+            if (!signal.aborted) setLoading(false);
         }
-    }
+    }, [selection]);
 
     useEffect(() => {
-        load();
-    }, []);
+        void load();
+        return () => request.current?.abort();
+    }, [applicationsRevision, load]);
 
     async function handleDelete(id: string) {
         if (!confirm("Удалить эту сессию?")) return;
@@ -69,13 +83,6 @@ export function SessionsPage({ selection }: { selection?: Selection }) {
         } catch (e) {
             setError(e instanceof Error ? e.message : "Ошибка удаления");
         }
-    }
-
-    function findGroupForResource(name: string, source: Group[]) {
-        return source.filter(g => !g.isDeleted).flatMap(group => group.tasks
-            .filter(t => t.isEnabled && (t.processName === name || (name.startsWith("website:") &&
-                t.processName.startsWith("website:") && name.endsWith("." + t.processName.slice(8)))))
-            .map(task => ({ group, task }))).sort((a,b) => b.task.processName.length - a.task.processName.length)[0];
     }
 
     if (loading) {

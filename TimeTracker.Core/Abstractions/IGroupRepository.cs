@@ -11,6 +11,9 @@ public interface IGroupRepository
     Task<IReadOnlyList<Group>> GetByProcessNamesAsync(
         IReadOnlyCollection<string> processNames, CancellationToken ct = default);
 
+    Task<DiscoveredApplication?> FindApplicationAsync(string processName, CancellationToken ct = default);
+    void AddApplication(DiscoveredApplication application);
+
     Task AddAsync(Group group, CancellationToken ct = default);
     void Update(Group group);
     Task SaveChangesAsync(CancellationToken ct = default);
