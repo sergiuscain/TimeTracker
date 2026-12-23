@@ -43,7 +43,7 @@ public class SessionService : ISessionService
         }
     }
 
-    public async Task TickAsync(CancellationToken ct = default)
+    public async Task<string?> TickAsync(CancellationToken ct = default)
     {
         var groups = await _groups.GetAllAsync(ct);
         var active = await _sessions.GetActiveAsync(ct, includePending: true);
@@ -69,6 +69,7 @@ public class SessionService : ISessionService
             name = options.BrowserFallback ? browser : null;
         var group = name == null ? null : Match(name);
         bool pending = false;
+        string? discoveredApplication = null;
         // Website observations and browser fallback keep their existing rule-only behavior.
         if (group == null && process is { Browser: null } && name is not null &&
             !string.IsNullOrWhiteSpace(name) && !TrackedResource.IsWebsite(name.Trim()))
@@ -78,7 +79,7 @@ public class SessionService : ISessionService
             {
                 var app = await _groups.FindApplicationAsync(name, ct);
                 if (app is null)
-                    _groups.AddApplication(new() { ProcessName = name, FirstSeenAt = now, Decision = ApplicationDecision.Pending });
+                    discoveredApplication = name;
                 pending = app is null || app.Decision == ApplicationDecision.Pending;
             }
         }
@@ -128,11 +129,15 @@ public class SessionService : ISessionService
             current.AccumulatedSeconds += carry / TimeSpan.TicksPerSecond;
             fractions[current.Id] = carry % TimeSpan.TicksPerSecond;
         }
+        // Persist discovery with its first sample, after any intermediate save for a session split.
+        if (discoveredApplication is not null)
+            _groups.AddApplication(new() { ProcessName = discoveredApplication, FirstSeenAt = now, Decision = ApplicationDecision.Pending });
         await _sessions.SaveChangesAsync(ct);
         _tracker.Remainders = fractions;
         _tracker.Timestamp = stamp;
         _tracker.Status = new(now, name, group?.Id, group?.Name, current?.AccumulatedSeconds ?? 0,
             group == null ? previous.LastTrackedAt : now, pending);
+        return discoveredApplication;
     }
 
     public async Task RecoverAsync(CancellationToken ct = default)
