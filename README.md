@@ -102,10 +102,15 @@
 - Делаете выводы (например: «Надо бы больше над проектами работать, а не играть сутками»).
 
 ## 📸 Скриншоты
-<img width="1280" height="689" alt="photo_1_2026-12-08_15-13-24" src="https://github.com/user-attachments/assets/9e6a9c5a-3feb-488a-ae61-099c49027aad" />
-<img width="1280" height="600" alt="photo_2_2026-12-08_15-13-24" src="https://github.com/user-attachments/assets/2425cdc4-0101-4a21-aaca-4e59a63e0936" />
-<img width="1280" height="677" alt="photo_3_2026-12-08_15-13-24" src="https://github.com/user-attachments/assets/1f88b65a-9234-409b-8926-b5db6bafd65c" />
-<img width="1280" height="676" alt="photo_4_2026-12-08_15-13-24" src="https://github.com/user-attachments/assets/66114e2c-a7d2-43d7-a1e1-be7c1e564b81" />
+<img width="1532" height="1231" alt="{252E1053-4019-4664-8A81-3248EBBE3A73}" src="https://github.com/user-attachments/assets/64bd31d0-3417-40e9-8985-1b8fe7daa71d" />
+<img width="1480" height="1216" alt="{97926D8E-CF81-4A3C-A235-FB7D55F3E749}" src="https://github.com/user-attachments/assets/0f5c5067-7edd-47bf-8d9e-45692d7a88ad" />
+<img width="1482" height="1212" alt="{9D7C81A1-2CDF-44AC-AE9E-8B65ACFB8CE0}" src="https://github.com/user-attachments/assets/a6bd4b25-879a-42f3-8130-61f7f834f877" />
+<img width="1477" height="1213" alt="{98F4B58B-664E-48AA-A5E8-EB91BFEA38ED}" src="https://github.com/user-attachments/assets/db589774-ae8e-4ec5-bf2e-a1b132085523" />
+<img width="1505" height="1078" alt="{FE69D3F0-9055-4C0E-B0CF-537E619770AB}" src="https://github.com/user-attachments/assets/ae619475-acbd-4407-9801-272df0f6afa9" />
+<img width="1485" height="1092" alt="{3337D5EC-0294-4161-97E9-A48286455361}" src="https://github.com/user-attachments/assets/0a303b55-fd41-4c14-9e73-fa4c3200ba36" />
+<img width="1473" height="1078" alt="{180AC052-5456-4FF1-865B-A715DB81E057}" src="https://github.com/user-attachments/assets/bee8bffb-44f8-4e14-929c-b2761878cf73" />
+<img width="1491" height="1071" alt="{0DB15B7E-C024-4D0F-89D8-C8C84A126ADC}" src="https://github.com/user-attachments/assets/7c40268e-9ea3-4ade-a17a-7e518c118c93" />
+
 
 
 
