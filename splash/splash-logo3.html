@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TimeTracker</title>
+<style>
+  :root {
+    --accent: #ff6ec7;
+    --accent2: #7c6eff;
+    --bg-1: #101018;
+    --bg-2: #191325;
+    --text: #f4f1ff;
+    --muted: rgba(244, 241, 255, 0.55);
+  }
+  [data-theme="light"]  { --accent:#e04fa8; --accent2:#5a4fd6; --bg-1:#fdf5fb; --bg-2:#efe9fb; --text:#241a2e; --muted:rgba(36,26,46,.55); }
+  [data-theme="ocean"]  { --accent:#38d0c8; --accent2:#3f7bff; --bg-1:#0b1620; --bg-2:#10243a; }
+  [data-theme="forest"] { --accent:#8ce06a; --accent2:#2fae72; --bg-1:#0e1710; --bg-2:#16281a; }
+  [data-theme="sunset"] { --accent:#ff9a5a; --accent2:#ff5470; --bg-1:#1c1012; --bg-2:#2e1620; }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: "Segoe UI", system-ui, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--bg-1);
+    color: var(--text);
+    overflow: hidden;
+  }
+  .glow { position: fixed; border-radius: 50%; filter: blur(90px); opacity: 0.35; pointer-events: none; }
+  .glow.a { width: 420px; height: 420px; background: var(--accent); top: -120px; left: -100px; animation: drift 9s ease-in-out infinite alternate; }
+  .glow.b { width: 380px; height: 380px; background: var(--accent2); bottom: -120px; right: -80px; animation: drift 11s ease-in-out infinite alternate-reverse; }
+  @keyframes drift { from { transform: translate(0, 0) scale(1); } to { transform: translate(60px, 40px) scale(1.15); } }
+
+  .splash { position: relative; display: flex; flex-direction: column; align-items: center; gap: 28px; z-index: 1; }
+  
+  .logo {
+    width: 120px; height: 120px; border-radius: 34px; padding: 3px;
+    background: conic-gradient(from var(--angle, 0deg), var(--accent), var(--accent2), var(--accent));
+    animation: rotate-border 4s linear infinite;
+  }
+  @property --angle { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+  @keyframes rotate-border { to { --angle: 360deg; } }
+  .logo-inner {
+    width: 100%; height: 100%; border-radius: 31px;
+    background: color-mix(in srgb, var(--bg-1) 88%, black);
+    display: grid; place-items: center;
+  }
+  .logo-inner svg { width: 70px; height: 70px; }
+
+  .brand { text-align: center; }
+  .brand h1 {
+    font-size: 32px; font-weight: 700;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .brand p { margin-top: 8px; font-size: 13px; letter-spacing: 1px; color: var(--muted); }
+
+  .wave { display: flex; gap: 6px; align-items: flex-end; height: 26px; }
+  .wave i {
+    width: 5px; height: 100%; border-radius: 3px;
+    background: linear-gradient(to top, var(--accent), var(--accent2));
+    animation: bounce 1s ease-in-out infinite; transform-origin: bottom;
+  }
+  .wave i:nth-child(1) { animation-delay: 0s; }
+  .wave i:nth-child(2) { animation-delay: 0.1s; }
+  .wave i:nth-child(3) { animation-delay: 0.2s; }
+  .wave i:nth-child(4) { animation-delay: 0.3s; }
+  .wave i:nth-child(5) { animation-delay: 0.4s; }
+  @keyframes bounce { 0%, 100% { transform: scaleY(0.35); } 50% { transform: scaleY(1); } }
+</style>
+</head>
+<body data-theme="dark">
+  <div class="glow a"></div>
+  <div class="glow b"></div>
+  <div class="splash">
+    <div class="logo">
+      <div class="logo-inner">
+        <svg viewBox="0 0 100 100" fill="none">
+          <defs>
+            <linearGradient id="g1" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" style="stop-color:var(--accent)"/>
+              <stop offset="100%" style="stop-color:var(--accent2)"/>
+            </linearGradient>
+          </defs>
+          <path d="M35 20 L65 20 L65 35 Q65 50 50 50 Q35 50 35 35 Z" stroke="url(#g1)" stroke-width="3" fill="none"/>
+          <path d="M35 80 L65 80 L65 65 Q65 50 50 50 Q35 50 35 65 Z" stroke="url(#g1)" stroke-width="3" fill="url(#g1)" opacity="0.25"/>
+          <line x1="33" y1="20" x2="67" y2="20" stroke="url(#g1)" stroke-width="4" stroke-linecap="round"/>
+          <line x1="33" y1="80" x2="67" y2="80" stroke="url(#g1)" stroke-width="4" stroke-linecap="round"/>
+        </svg>
+      </div>
+    </div>
+    <div class="brand">
+      <h1>TimeTracker</h1>
+      <p>Загрузка…</p>
+    </div>
+    <div class="wave"><i></i><i></i><i></i><i></i><i></i></div>
+  </div>
+</body>
+</html>

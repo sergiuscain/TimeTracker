@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>TimeTracker — варианты логотипа</title>
+<style>
+  :root {
+    --accent: #ff6ec7;
+    --accent2: #7c6eff;
+    --bg-1: #101018;
+    --bg-2: #191325;
+    --text: #f4f1ff;
+    --muted: rgba(244, 241, 255, 0.55);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: "Segoe UI", system-ui, sans-serif;
+    background: var(--bg-1);
+    color: var(--text);
+    padding: 40px 20px;
+  }
+
+  h1 { text-align: center; margin-bottom: 40px; font-size: 28px; }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 30px;
+    max-width: 1400px;
+    margin: 0 auto;
+  }
+
+  .card {
+    background: var(--bg-2);
+    border-radius: 24px;
+    padding: 40px 30px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+  }
+
+  .logo-wrap {
+    width: 120px;
+    height: 120px;
+    position: relative;
+  }
+
+  .brand-name {
+    font-size: 24px;
+    font-weight: 700;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .label {
+    font-size: 13px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+
+  /* Вариант 1: Часы с волнами */
+  .logo-1 svg { width: 100%; height: 100%; }
+
+  /* Вариант 2: Круговой прогресс */
+  .logo-2 svg { width: 100%; height: 100%; }
+
+  /* Вариант 3: Минималистичные песочные часы */
+  .logo-3 svg { width: 100%; height: 100%; }
+
+  /* Вариант 4: Буква T в круге */
+  .logo-4 {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    background: conic-gradient(from 0deg, var(--accent), var(--accent2), var(--accent));
+    display: grid;
+    place-items: center;
+    animation: rotate 6s linear infinite;
+  }
+  @keyframes rotate { to { transform: rotate(360deg); } }
+  .logo-4-inner {
+    width: 90%;
+    height: 90%;
+    border-radius: 50%;
+    background: var(--bg-2);
+    display: grid;
+    place-items: center;
+    font-size: 48px;
+    font-weight: 800;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  /* Вариант 5: Секундомер */
+  .logo-5 svg { width: 100%; height: 100%; }
+
+  /* Вариант 6: Волна + точка (время как поток) */
+  .logo-6 svg { width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+  <h1>TimeTracker — варианты логотипа</h1>
+  
+  <div class="grid">
+    
+    <!-- Вариант 1 -->
+    <div class="card">
+      <div class="logo-wrap logo-1">
+        <svg viewBox="0 0 100 100" fill="none">
+          <defs>
+            <linearGradient id="grad1" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" style="stop-color:var(--accent)"/>
+              <stop offset="100%" style="stop-color:var(--accent2)"/>
+            </linearGradient>
+          </defs>
+          <circle cx="50" cy="50" r="42" stroke="url(#grad1)" stroke-width="3"/>
+          <path d="M50 50 L50 28" stroke="url(#grad1)" stroke-width="4" stroke-linecap="round"/>
+          <path d="M50 50 L65 50" stroke="url(#grad1)" stroke-width="3" stroke-linecap="round"/>
+          <path d="M20 75 Q30 70 40 75 T60 75 T80 75" stroke="url(#grad1)" stroke-width="2" opacity="0.6"/>
+          <path d="M20 82 Q30 77 40 82 T60 82 T80 82" stroke="url(#grad1)" stroke-width="2" opacity="0.4"/>
+        </svg>
+      </div>
+      <div class="brand-name">TimeTracker</div>
+      <div class="label">Вариант 1 · Часы с волнами</div>
+    </div>
+
+    <!-- Вариант 2 -->
+    <div class="card">
+      <div class="logo-wrap logo-2">
+        <svg viewBox="0 0 100 100" fill="none">
+          <defs>
+            <linearGradient id="grad2" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" style="stop-color:var(--accent)"/>
+              <stop offset="100%" style="stop-color:var(--accent2)"/>
+            </linearGradient>
+          </defs>
+          <circle cx="50" cy="50" r="40" stroke="url(#grad2)" stroke-width="6" 
+                  stroke-dasharray="188 251" stroke-linecap="round" transform="rotate(-90 50 50)"/>
+          <circle cx="50" cy="50" r="8" fill="url(#grad2)"/>
+          <path d="M50 50 L50 30" stroke="url(#grad2)" stroke-width="4" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div class="brand-name">TimeTracker</div>
+      <div class="label">Вариант 2 · Прогресс-кольцо</div>
+    </div>
+
+    <!-- Вариант 3 -->
+    <div class="card">
+      <div class="logo-wrap logo-3">
+        <svg viewBox="0 0 100 100" fill="none">
+          <defs>
+            <linearGradient id="grad3" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" style="stop-color:var(--accent)"/>
+              <stop offset="100%" style="stop-color:var(--accent2)"/>
+            </linearGradient>
+          </defs>
+          <path d="M35 20 L65 20 L65 35 Q65 50 50 50 Q35 50 35 35 Z" 
+                stroke="url(#grad3)" stroke-width="3" fill="none"/>
+          <path d="M35 80 L65 80 L65 65 Q65 50 50 50 Q35 50 35 65 Z" 
+                stroke="url(#grad3)" stroke-width="3" fill="url(#grad3)" opacity="0.2"/>
+          <line x1="35" y1="20" x2="65" y2="20" stroke="url(#grad3)" stroke-width="4" stroke-linecap="round"/>
+          <line x1="35" y1="80" x2="65" y2="80" stroke="url(#grad3)" stroke-width="4" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div class="brand-name">TimeTracker</div>
+      <div class="label">Вариант 3 · Песочные часы</div>
+    </div>
+
+    <!-- Вариант 4 -->
+    <div class="card">
+      <div class="logo-wrap logo-4">
+        <div class="logo-4-inner">T</div>
+      </div>
+      <div class="brand-name">TimeTracker</div>
+      <div class="label">Вариант 4 · Буква T</div>
+    </div>
+
+    <!-- Вариант 5 -->
+    <div class="card">
+      <div class="logo-wrap logo-5">
+        <svg viewBox="0 0 100 100" fill="none">
+          <defs>
+            <linearGradient id="grad5" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" style="stop-color:var(--accent)"/>
+              <stop offset="100%" style="stop-color:var(--accent2)"/>
+            </linearGradient>
+          </defs>
+          <circle cx="50" cy="55" r="35" stroke="url(#grad5)" stroke-width="3"/>
+          <rect x="45" y="12" width="10" height="8" rx="2" fill="url(#grad5)"/>
+          <line x1="50" y1="55" x2="50" y2="35" stroke="url(#grad5)" stroke-width="4" stroke-linecap="round"/>
+          <line x1="50" y1="55" x2="62" y2="55" stroke="url(#grad5)" stroke-width="3" stroke-linecap="round"/>
+          <circle cx="50" cy="55" r="3" fill="url(#grad5)"/>
+        </svg>
+      </div>
+      <div class="brand-name">TimeTracker</div>
+      <div class="label">Вариант 5 · Секундомер</div>
+    </div>
+
+    <!-- Вариант 6 -->
+    <div class="card">
+      <div class="logo-wrap logo-6">
+        <svg viewBox="0 0 100 100" fill="none">
+          <defs>
+            <linearGradient id="grad6" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" style="stop-color:var(--accent)"/>
+              <stop offset="100%" style="stop-color:var(--accent2)"/>
+            </linearGradient>
+          </defs>
+          <path d="M15 50 Q25 35 35 50 T55 50 T75 50 T95 50" 
+                stroke="url(#grad6)" stroke-width="4" stroke-linecap="round"/>
+          <circle cx="50" cy="50" r="6" fill="url(#grad6)"/>
+          <circle cx="50" cy="50" r="40" stroke="url(#grad6)" stroke-width="2" opacity="0.3" stroke-dasharray="5 5"/>
+        </svg>
+      </div>
+      <div class="brand-name">TimeTracker</div>
+      <div class="label">Вариант 6 · Поток времени</div>
+    </div>
+
+  </div>
+</body>
+</html>
