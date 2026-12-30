@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Вариант 2 — Орбита</title>
+<style>
+  :root {
+    --accent: #b48cff;
+    --bg-1: #17141f;
+    --bg-2: #241d33;
+    --text: #f1ecff;
+    --muted: rgba(241, 236, 255, 0.55);
+  }
+  [data-theme="light"]  { --accent:#8a5cf6; --bg-1:#f6f3fd; --bg-2:#ece5fa; --text:#241b33; --muted:rgba(36,27,51,.55); }
+  [data-theme="ocean"]  { --accent:#41b0ff; --bg-1:#0e1722; --bg-2:#152a40; }
+  [data-theme="forest"] { --accent:#7bd88f; --bg-1:#131c13; --bg-2:#1e301e; }
+  [data-theme="sunset"] { --accent:#ff7ab8; --bg-1:#221219; --bg-2:#381d2c; }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: Georgia, "Times New Roman", serif;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(160deg, var(--bg-2) 0%, var(--bg-1) 60%);
+    color: var(--text);
+    overflow: hidden;
+    transition: background 0.4s;
+  }
+
+  .splash {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 30px;
+  }
+
+  /* Логотип в кольце с вращающимися индикаторами */
+  .orbit {
+    position: relative;
+    width: 150px;
+    height: 150px;
+    display: grid;
+    place-items: center;
+  }
+  .orbit::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 1px dashed color-mix(in srgb, var(--accent) 55%, transparent);
+    animation: spin 14s linear infinite;
+  }
+  .orbit::after {
+    content: "";
+    position: absolute;
+    inset: 14px;
+    border-radius: 50%;
+    border-top: 3px solid var(--accent);
+    animation: spin 2.2s cubic-bezier(0.65, 0.05, 0.36, 1) infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .logo {
+    width: 92px;
+    height: 92px;
+    border-radius: 24px;
+    background: rgba(128, 128, 128, 0.08);
+    backdrop-filter: blur(4px);
+    display: grid;
+    place-items: center;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,0.1),
+                0 12px 34px rgba(0, 0, 0, 0.35);
+  }
+  .logo svg { width: 52px; height: 52px; }
+
+  .brand { text-align: center; }
+  .brand h1 {
+    font-size: 30px;
+    font-weight: 400;
+    letter-spacing: 2px;
+  }
+  .brand h1 span { color: var(--accent); }
+  .brand p {
+    margin-top: 10px;
+    font-family: system-ui, sans-serif;
+    font-size: 13px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  /* Три точки вместо прогресса */
+  .dots { display: flex; gap: 10px; }
+  .dots i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    opacity: 0.25;
+    animation: blink 1.2s ease-in-out infinite;
+  }
+  .dots i:nth-child(2) { animation-delay: 0.2s; }
+  .dots i:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes blink {
+    0%, 100% { opacity: 0.25; transform: translateY(0); }
+    50%      { opacity: 1;    transform: translateY(-4px); }
+  }
+
+  .hint {
+    position: fixed;
+    bottom: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: system-ui, sans-serif;
+    font-size: 12px;
+    color: var(--muted);
+  }
+</style>
+</head>
+<body data-theme="dark">
+  <div class="splash">
+    <div class="orbit">
+      <div class="logo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.8">
+          <circle cx="12" cy="12" r="3.2" fill="var(--accent)" stroke="none"/>
+          <ellipse cx="12" cy="12" rx="10" ry="4.2"/>
+          <ellipse cx="12" cy="12" rx="10" ry="4.2" transform="rotate(60 12 12)"/>
+          <ellipse cx="12" cy="12" rx="10" ry="4.2" transform="rotate(120 12 12)"/>
+        </svg>
+      </div>
+    </div>
+    <div class="brand">
+      <h1>Your<span>App</span></h1>
+      <p>Готовим для вас всё самое лучшее</p>
+    </div>
+    <div class="dots"><i></i><i></i><i></i></div>
+  </div>
+  <div class="hint">Вариант 2 · «Орбита» — смена темы меняет оттенок фона и акцент</div>
+</body>
+</html>

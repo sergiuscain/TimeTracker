@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Вариант 3 — Минимализм</title>
+<style>
+  :root {
+    --accent: #ffb454;
+    --bg-1: #1a1a1a;
+    --bg-2: #202020;
+    --text: #f5f2ec;
+    --muted: rgba(245, 242, 236, 0.5);
+  }
+  [data-theme="light"]  { --accent:#e08a00; --bg-1:#faf8f4; --bg-2:#f1ede4; --text:#22201c; --muted:rgba(34,32,28,.5); }
+  [data-theme="ocean"]  { --accent:#59c2d8; --bg-1:#141b1e; --bg-2:#1b262b; }
+  [data-theme="forest"] { --accent:#9ccc65; --bg-1:#181c14; --bg-2:#22281c; }
+  [data-theme="sunset"] { --accent:#ff7e67; --bg-1:#201614; --bg-2:#2b1e1b; }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: "Helvetica Neue", Arial, system-ui, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 44px;
+    background: var(--bg-1);
+    color: var(--text);
+    transition: background 0.4s;
+  }
+
+  /* Тонкая верхняя линия прогресса — как у современных приложений */
+  .top-progress {
+    position: fixed;
+    top: 0;
+    left: 0;
+    height: 2px;
+    width: 100%;
+    background: rgba(128, 128, 128, 0.15);
+    overflow: hidden;
+  }
+  .top-progress::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--accent);
+    transform-origin: left;
+    animation: load 2.2s ease-in-out infinite;
+  }
+  @keyframes load {
+    0%   { transform: scaleX(0); }
+    70%  { transform: scaleX(0.85); }
+    100% { transform: scaleX(1); opacity: 0.4; }
+  }
+
+  /* Логотип: буква-марка, появляется плавно */
+  .mark {
+    width: 110px;
+    height: 110px;
+    display: grid;
+    place-items: center;
+    border: 1px solid rgba(128, 128, 128, 0.3);
+    border-radius: 28px;
+    font-size: 56px;
+    font-weight: 200;
+    letter-spacing: 2px;
+    animation: fadeUp 1.2s ease both;
+  }
+  .mark b {
+    font-weight: 700;
+    color: var(--accent);
+  }
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(14px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .brand {
+    text-align: center;
+    animation: fadeUp 1.2s 0.25s ease both;
+  }
+  .brand h1 {
+    font-size: 15px;
+    font-weight: 500;
+    letter-spacing: 8px;
+    text-transform: uppercase;
+  }
+  .brand p {
+    margin-top: 12px;
+    font-size: 12px;
+    letter-spacing: 2px;
+    color: var(--muted);
+  }
+
+  /* Счётчик процентов */
+  .percent {
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 2px;
+    color: var(--muted);
+    animation: fadeUp 1.2s 0.5s ease both;
+  }
+  .percent b { color: var(--accent); font-weight: 600; }
+
+  .hint {
+    position: fixed;
+    bottom: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 12px;
+    color: var(--muted);
+  }
+</style>
+</head>
+<body data-theme="dark">
+  <div class="top-progress"></div>
+
+  <div class="mark">Y<b>A</b></div>
+
+  <div class="brand">
+    <h1>YourApp</h1>
+    <p>МИНИМАЛЬНО · БЫСТРО · УДОБНО</p>
+  </div>
+
+  <div class="percent"><b id="pct">0</b>%</div>
+
+  <div class="hint">Вариант 3 · «Минимализм» — смена темы меняет оттенок фона и акцент</div>
+
+  <script>
+    // Небольшая имитация прогресса
+    const el = document.getElementById('pct');
+    let v = 0;
+    setInterval(() => {
+      v = (v + Math.ceil(Math.random() * 7)) % 101;
+      el.textContent = v;
+    }, 260);
+  </script>
+</body>
+</html>
