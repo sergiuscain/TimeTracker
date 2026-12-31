@@ -331,8 +331,29 @@
     l.setAttribute('y2', 105 - Math.cos(a) * r2);
     (isHour ? major : minor).appendChild(l);
   }
-  const q = new URLSearchParams(location.search).get('theme');
-  if (q) document.body.dataset.theme = q;
+  /* Theme wiring for the app:
+     - external code may call window.TimeTrackerSplash.setTheme(name), or set
+       <html data-theme="..."> / dispatch 'tt-theme' on document before load;
+     - a ?theme= query param is still honored (useful for previews/tests). */
+  const Splash = {
+    setTheme(name) {
+      const known = ['dark','ocean','forest','sunset','light'];
+      document.body.dataset.theme = known.includes(name) ? name : 'dark';
+    }
+  };
+  window.TimeTrackerSplash = Splash;
+
+  document.addEventListener('tt-theme', (e) => Splash.setTheme(e.detail));
+  new MutationObserver(() => {
+    const t = document.documentElement.getAttribute('data-theme');
+    if (t) Splash.setTheme(t);
+  }).observe(document.documentElement, { attributes:true, attributeFilter:['data-theme'] });
+
+  const initial =
+    new URLSearchParams(location.search).get('theme') ||
+    document.documentElement.getAttribute('data-theme') ||
+    localStorage.getItem('tt-theme');
+  if (initial) Splash.setTheme(initial);
 </script>
 </body>
 </html>
