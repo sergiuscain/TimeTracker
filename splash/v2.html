@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>TimeTracker — Splash v2</title>
+<style>
+  /* ================= THEMES (only hue/tint changes) ================= */
+  :root {
+    --bg0: #0a0c13;
+    --bg1: #10141f;
+    --accent:  #7fa8ff;
+    --accent2: #b78aff;
+    --hot:     #ffd9a0;                 /* warm second light */
+    --text: #edf0f8;
+    --muted: rgba(237,240,248,.42);
+    --tick: rgba(237,240,248,.28);
+    --tick-major: rgba(237,240,248,.75);
+    --glass-top: rgba(255,255,255,.10);
+    --glass-bot: rgba(255,255,255,.015);
+    --rim-hi: rgba(255,255,255,.35);
+    --rim-lo: rgba(0,0,0,.5);
+    --shadow: rgba(0,0,0,.6);
+  }
+  [data-theme="ocean"]  { --bg0:#061016; --bg1:#0a1a24; --accent:#4fd6e0; --accent2:#4f8dff; --hot:#bfeeff; }
+  [data-theme="forest"] { --bg0:#091109; --bg1:#101d12; --accent:#93dc72; --accent2:#3fcf8e; --hot:#eaffc8; }
+  [data-theme="sunset"] { --bg0:#130a0c; --bg1:#1d1013; --accent:#ffab63; --accent2:#ff6e8a; --hot:#ffe2ae; }
+  [data-theme="light"]  {
+    --bg0:#eef0f8; --bg1:#f8f9fd; --accent:#5a63d6; --accent2:#9a6bd6; --hot:#c98a2e;
+    --text:#232634; --muted:rgba(35,38,52,.5); --tick:rgba(35,38,52,.3); --tick-major:rgba(35,38,52,.7);
+    --glass-top:rgba(255,255,255,.7); --glass-bot:rgba(120,130,180,.08);
+    --rim-hi:rgba(255,255,255,.9); --rim-lo:rgba(60,70,110,.35); --shadow:rgba(60,70,110,.25);
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    font-family:"Segoe UI", system-ui, sans-serif;
+    height:100vh; overflow:hidden;
+    background:radial-gradient(140% 120% at 50% 0%, var(--bg1), var(--bg0) 62%);
+    color:var(--text);
+    display:grid; place-items:center;
+  }
+
+  /* ============ LIGHT SOURCE 1: overhead spotlight ============ */
+  .spot {
+    position:fixed; left:50%; top:-58%; width:130vmin; height:130vmin;
+    transform:translateX(-50%);
+    background:radial-gradient(closest-side,
+      color-mix(in srgb, var(--accent) 16%, transparent), transparent 66%);
+    filter:blur(28px); pointer-events:none;
+    animation:sway 13s ease-in-out infinite alternate;
+  }
+  @keyframes sway { from{transform:translateX(-54%)} to{transform:translateX(-46%)} }
+
+  /* volumetric beam under the spotlight */
+  .beam {
+    position:fixed; left:50%; top:-4%; width:min(460px,60vw); height:78vh;
+    transform:translateX(-50%);
+    background:linear-gradient(to bottom,
+      color-mix(in srgb, var(--accent) 13%, transparent), transparent 76%);
+    clip-path:polygon(44% 0, 56% 0, 88% 100%, 12% 100%);
+    filter:blur(16px); opacity:.6; pointer-events:none;
+    animation:beamp 6.5s ease-in-out infinite alternate;
+  }
+  @keyframes beamp { from{opacity:.4} to{opacity:.7} }
+
+  /* ============ LIGHT SOURCE 2: low warm rim from below-left ============ */
+  .warm {
+    position:fixed; left:12%; bottom:-30%; width:70vmin; height:70vmin;
+    background:radial-gradient(closest-side,
+      color-mix(in srgb, var(--hot) 9%, transparent), transparent 70%);
+    filter:blur(40px); pointer-events:none;
+    animation:warmp 8s ease-in-out infinite alternate;
+  }
+  @keyframes warmp { from{opacity:.55} to{opacity:1} }
+
+  /* ============ LIGHT SOURCE 3: cool back-glow behind emblem ============ */
+  .backglow {
+    position:fixed; right:10%; top:14%; width:60vmin; height:60vmin;
+    background:radial-gradient(closest-side,
+      color-mix(in srgb, var(--accent2) 10%, transparent), transparent 70%);
+    filter:blur(44px); pointer-events:none;
+  }
+
+  .grain {
+    position:fixed; inset:0; pointer-events:none; opacity:.05;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.6'/%3E%3C/svg%3E");
+  }
+  .vignette {
+    position:fixed; inset:0; pointer-events:none;
+    background:radial-gradient(120% 120% at 50% 40%, transparent 55%, rgba(0,0,0,.45) 100%);
+  }
+  [data-theme="light"] .vignette {
+    background:radial-gradient(120% 120% at 50% 40%, transparent 62%, rgba(50,55,90,.12) 100%);
+  }
+
+  /* ============ STAGE ============ */
+  .stage {
+    position:relative; z-index:2;
+    display:flex; flex-direction:column; align-items:center;
+    animation:rise 1.2s cubic-bezier(.2,.8,.2,1) both;
+  }
+  @keyframes rise { from{opacity:0; transform:translateY(20px) scale(.97)} to{opacity:1; transform:none} }
+
+  /* dust motes drifting through the beam */
+  .mote {
+    position:absolute; border-radius:50%;
+    width:var(--sz,3px); height:var(--sz,3px);
+    background:color-mix(in srgb, var(--hot) 60%, white);
+    filter:blur(.6px); opacity:0; pointer-events:none;
+    animation:float var(--dur,10s) linear var(--delay,0s) infinite;
+  }
+  @keyframes float {
+    0%{opacity:0; transform:translate(0,0)}
+    12%{opacity:.75} 80%{opacity:.45}
+    100%{opacity:0; transform:translate(var(--dx,10px),-170px)}
+  }
+
+  /* ---- Emblem ---- */
+  .emblem {
+    position:relative; width:210px; height:210px;
+    animation:hover 6s ease-in-out infinite alternate;
+  }
+  @keyframes hover { from{transform:translateY(0)} to{transform:translateY(-8px)} }
+
+  .halo {
+    position:absolute; inset:-52px; border-radius:50%;
+    background:radial-gradient(closest-side,
+      color-mix(in srgb, var(--accent) 26%, transparent), transparent 72%);
+    filter:blur(20px);
+    animation:halop 4.5s ease-in-out infinite alternate;
+  }
+  @keyframes halop { from{opacity:.5} to{opacity:1} }
+
+  svg.clock { width:100%; height:100%; display:block; }
+
+  /* orbiting spark riding the progress arc — same timing fn as ring dash */
+  .orbit {
+    position:absolute; inset:11px;               /* matches r=88/210 dial */
+    animation:orbit 3.6s cubic-bezier(.45,.05,.35,.95) infinite;
+    pointer-events:none;
+  }
+  @keyframes orbit { from{transform:rotate(0)} to{transform:rotate(324deg)} }
+  @keyframes spin { to{transform:rotate(360deg)} }
+  .spark {
+    position:absolute; top:-4px; left:50%; width:8px; height:8px;
+    margin-left:-4px; border-radius:50%;
+    background:radial-gradient(circle at 35% 35%, #fff, var(--accent) 60%, transparent 75%);
+    box-shadow:0 0 10px 3px color-mix(in srgb, var(--accent) 65%, transparent),
+               0 0 26px 8px color-mix(in srgb, var(--accent) 30%, transparent);
+  }
+
+  /* progress ring drawn on svg */
+  .ring-prog {
+    fill:none; stroke:url(#gProg); stroke-width:3; stroke-linecap:round;
+    stroke-dasharray:553;                        /* 2πr, r=88 */
+    animation:dash 3.6s cubic-bezier(.45,.05,.35,.95) infinite;
+    filter:drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 60%, transparent));
+  }
+  @keyframes dash {
+    0%   { stroke-dashoffset:553; }
+    55%  { stroke-dashoffset:150; }
+    100% { stroke-dashoffset:553; }
+  }
+
+  /* hands */
+  .h-hour { transform-origin:105px 105px; animation:spin 120s linear infinite; }
+  .h-min  { transform-origin:105px 105px; animation:spin 10s  linear infinite; }
+  .h-sec  { transform-origin:105px 105px; animation:spin 6s steps(60) infinite; }
+
+  /* specular glare sweeping across the glass every few seconds */
+  .glare { position:absolute; inset:18px; border-radius:50%; overflow:hidden; pointer-events:none; }
+  .glare::after {
+    content:""; position:absolute; top:-70%; left:-90%; width:50%; height:240%;
+    background:linear-gradient(105deg, transparent, rgba(255,255,255,.30), transparent);
+    transform:rotate(20deg);
+    animation:glare 6s ease-in-out infinite;
+  }
+  [data-theme="light"] .glare::after {
+    background:linear-gradient(105deg, transparent, rgba(255,255,255,.85), transparent);
+  }
+  @keyframes glare {
+    0%,52%{left:-90%; opacity:0} 60%{opacity:1} 100%{left:150%; opacity:0}
+  }
+
+  /* soft shadow + light pool on the "floor" */
+  .floor {
+    margin-top:10px; width:260px; height:30px; border-radius:50%;
+    background:
+      radial-gradient(closest-side, var(--floorA, color-mix(in srgb,var(--accent) 26%, transparent)), transparent 80%);
+    filter:blur(7px);
+    animation:floorb 6s ease-in-out infinite alternate;
+  }
+  @keyframes floorb { from{transform:scaleX(.82); opacity:.55} to{transform:scaleX(1.06); opacity:1} }
+
+  /* ---- Wordmark ---- */
+  .brand { margin-top:26px; text-align:center; }
+  .brand h1 { font-size:36px; font-weight:650; letter-spacing:.5px; }
+  .brand h1 .t2 {
+    background:linear-gradient(92deg, var(--accent), var(--accent2));
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+  }
+  .brand .sub {
+    margin-top:7px; font-size:11.5px; letter-spacing:5px;
+    text-transform:uppercase; color:var(--muted);
+  }
+
+  /* ---- Loading track with traveling shimmer ---- */
+  .track {
+    margin-top:32px; width:230px; height:2px; border-radius:2px; position:relative; overflow:hidden;
+    background:color-mix(in srgb, var(--text) 12%, transparent);
+  }
+  .track::before {
+    content:""; position:absolute; top:0; left:-42%; height:100%; width:42%;
+    border-radius:2px;
+    background:linear-gradient(90deg, transparent, var(--accent), var(--accent2), transparent);
+    box-shadow:0 0 14px 1px color-mix(in srgb, var(--accent) 60%, transparent);
+    animation:travel 2.3s cubic-bezier(.65,0,.35,1) infinite;
+  }
+  @keyframes travel { to{left:102%} }
+
+  .version {
+    position:fixed; right:18px; bottom:14px; z-index:3;
+    font-size:11px; letter-spacing:1px; color:var(--muted);
+  }
+</style>
+</head>
+<body data-theme="dark">
+
+  <div class="spot"></div>
+  <div class="beam"></div>
+  <div class="warm"></div>
+  <div class="backglow"></div>
+  <div class="grain"></div>
+  <div class="vignette"></div>
+
+  <div class="stage">
+    <span class="mote" style="left:-130px; top:60px;  --dur:11s; --delay:0s;   --dx:16px;"></span>
+    <span class="mote" style="left:160px;  top:110px; --dur:13s; --delay:2s;   --dx:-12px;"></span>
+    <span class="mote" style="left:-70px;  top:150px; --dur:9s;  --delay:4.5s; --dx:9px;  --sz:2px;"></span>
+    <span class="mote" style="left:100px;  top:30px;  --dur:12s; --delay:1s;   --dx:-18px;--sz:4px;"></span>
+    <span class="mote" style="left:210px;  top:170px; --dur:14s; --delay:6s;   --dx:7px;  --sz:2px;"></span>
+    <span class="mote" style="left:-190px; top:100px; --dur:15s; --delay:3s;   --dx:20px; --sz:2px;"></span>
+
+    <div class="emblem">
+      <div class="halo"></div>
+      <svg class="clock" viewBox="0 0 210 210">
+        <defs>
+          <linearGradient id="gRim" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%"  stop-color="var(--rim-hi)"/>
+            <stop offset="42%" stop-color="rgba(255,255,255,.03)"/>
+            <stop offset="100%" stop-color="var(--rim-lo)"/>
+          </linearGradient>
+          <radialGradient id="gFace" cx="38%" cy="28%" r="95%">
+            <stop offset="0%"  stop-color="var(--glass-top)"/>
+            <stop offset="60%" stop-color="var(--glass-bot)"/>
+            <stop offset="100%" stop-color="rgba(0,0,0,.22)"/>
+          </radialGradient>
+          <linearGradient id="gProg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="var(--accent)"/>
+            <stop offset="100%" stop-color="var(--accent2)"/>
+          </linearGradient>
+          <filter id="handShadow" x="-40%" y="-40%" width="180%" height="180%">
+            <feDropShadow dx="2" dy="4" stdDeviation="2.4" flood-color="var(--shadow)" flood-opacity=".55"/>
+          </filter>
+        </defs>
+
+        <!-- case -->
+        <circle cx="105" cy="105" r="99" fill="url(#gRim)"/>
+        <circle cx="105" cy="105" r="99" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="1"/>
+        <!-- dial -->
+        <circle cx="105" cy="105" r="90" fill="url(#gFace)"/>
+        <circle cx="105" cy="105" r="90" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="1"/>
+
+        <!-- crown / winder knob -->
+        <rect x="101" y="1" width="8" height="8" rx="2" fill="url(#gRim)" stroke="rgba(255,255,255,.12)"/>
+
+        <!-- minute ticks -->
+        <g id="ticksMinor" stroke="var(--tick)" stroke-width="1.4" stroke-linecap="round"></g>
+        <!-- hour ticks -->
+        <g id="ticksMajor" stroke="var(--tick-major)" stroke-width="3" stroke-linecap="round"></g>
+
+        <!-- progress ring -->
+        <circle class="ring-prog" cx="105" cy="105" r="88" transform="rotate(-90 105 105)"/>
+
+        <!-- hands -->
+        <g filter="url(#handShadow)">
+          <g class="h-hour">
+            <line x1="105" y1="105" x2="105" y2="62" stroke="var(--text)" stroke-width="5.5" stroke-linecap="round"/>
+          </g>
+          <g class="h-min">
+            <line x1="105" y1="105" x2="105" y2="42" stroke="var(--text)" stroke-width="3.6" stroke-linecap="round"/>
+          </g>
+          <g class="h-sec">
+            <line x1="105" y1="118" x2="105" y2="36" stroke="var(--hot)" stroke-width="1.7" stroke-linecap="round"/>
+            <circle cx="105" cy="105" r="2.8" fill="var(--hot)"/>
+          </g>
+        </g>
+        <circle cx="105" cy="105" r="5" fill="var(--text)"/>
+        <circle cx="105" cy="105" r="2.1" fill="var(--bg0)"/>
+      </svg>
+
+      <!-- orbiting spark synced with progress ring -->
+      <div class="orbit"><div class="spark"></div></div>
+      <div class="glare"></div>
+    </div>
+
+    <div class="floor"></div>
+
+    <div class="brand">
+      <h1><span>Time</span><span class="t2">Tracker</span></h1>
+      <div class="sub">Loading</div>
+    </div>
+
+    <div class="track"></div>
+  </div>
+
+  <div class="version">v1.0.0</div>
+
+<script>
+  const NS = 'http://www.w3.org/2000/svg';
+  const minor = document.getElementById('ticksMinor');
+  const major = document.getElementById('ticksMajor');
+  for (let i = 0; i < 60; i++) {
+    const a = i * 6 * Math.PI / 180;
+    const isHour = i % 5 === 0;
+    const r1 = 84, r2 = isHour ? 74 : 79;
+    const l = document.createElementNS(NS, 'line');
+    l.setAttribute('x1', 105 + Math.sin(a) * r1);
+    l.setAttribute('y1', 105 - Math.cos(a) * r1);
+    l.setAttribute('x2', 105 + Math.sin(a) * r2);
+    l.setAttribute('y2', 105 - Math.cos(a) * r2);
+    (isHour ? major : minor).appendChild(l);
+  }
+  const q = new URLSearchParams(location.search).get('theme');
+  if (q) document.body.dataset.theme = q;
+</script>
+</body>
+</html>
