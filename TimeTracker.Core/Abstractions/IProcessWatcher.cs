@@ -1,6 +1,7 @@
 ﻿namespace TimeTracker.Core.Abstractions;
 
-public record RunningProcess(string ProcessName, string DisplayName, DateTime StartTimeUtc, string? Browser = null);
+public record RunningProcess(string ProcessName, string DisplayName, DateTime StartTimeUtc, string? Browser = null,
+    bool WebsiteFromCache = false);
 
 public interface IProcessWatcher
 {

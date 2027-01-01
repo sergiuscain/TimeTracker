@@ -9,7 +9,8 @@ public sealed record AppSettingsResponse(
     bool LaunchAtStartup,
     string? Theme,
     string? CloseBehavior,
-    bool BrowserFallback);
+    bool BrowserFallback,
+    bool JournalUntrackedDomains);
 
 public sealed class UpdateAppSettingsRequest
 {
@@ -23,6 +24,7 @@ public sealed class UpdateAppSettingsRequest
     public int MinActiveSessionDurationSeconds { get; init; }
 
     public bool BrowserFallback { get; init; }
+    public bool JournalUntrackedDomains { get; init; }
     public bool LaunchAtStartup { get; init; }
 
     [Required]

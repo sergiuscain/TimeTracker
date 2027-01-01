@@ -57,11 +57,16 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
                     theme,
                 );
 
-                if (mounted) setSettings(normalized);
+                if (!mounted) return;
+                setSettings(normalized);
 
-                if (response.theme !== theme || response.launchAtStartup !== launchAtStartup) {
+                const changes: Partial<AppSettings> = {};
+                if (response.theme !== theme) changes.theme = theme;
+                if (response.launchAtStartup !== launchAtStartup) changes.launchAtStartup = launchAtStartup;
+                if (Object.keys(changes).length) {
                     try {
-                        await settingsApi.update(normalized);
+                        const saved = await settingsApi.update(changes);
+                        if (mounted) setSettings(normalizeSettings(saved, isThemeName(saved.theme) ? saved.theme : theme));
                     } catch (saveError) {
                         if (mounted) {
                             setError(
@@ -102,13 +107,10 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
         }
     }, [theme]);
 
-    const saveSettings = useCallback(async (nextSettings: AppSettings) => {
+    const saveSettings = useCallback(async (nextSettings: Partial<AppSettings>) => {
         const response = await settingsApi.update(nextSettings);
-        if (!isThemeName(response.theme)) {
-            throw new Error("Сервер вернул неизвестную тему оформления.");
-        }
-
-        setSettings(normalizeSettings(response, response.theme));
+        const theme = isThemeName(response.theme) ? response.theme : getLegacyTheme() ?? "slate";
+        setSettings(normalizeSettings(response, theme));
         setError(null);
         localStorage.removeItem("app-color-theme");
     }, []);

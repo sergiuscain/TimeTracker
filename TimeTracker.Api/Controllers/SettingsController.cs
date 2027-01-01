@@ -48,6 +48,7 @@ public sealed class SettingsController : ControllerBase
         timeTracker["GracePeriodSeconds"] = request.GracePeriodSeconds;
         timeTracker["MinActiveSessionDurationSeconds"] = request.MinActiveSessionDurationSeconds;
         timeTracker["BrowserFallback"] = request.BrowserFallback;
+        timeTracker["JournalUntrackedDomains"] = request.JournalUntrackedDomains;
         application["LaunchAtStartup"] = request.LaunchAtStartup;
         application["Theme"] = request.Theme;
         application["CloseBehavior"] = request.CloseBehavior;
@@ -97,7 +98,8 @@ public sealed class SettingsController : ControllerBase
             GetBool(application["LaunchAtStartup"], false),
             GetNullableString(application["Theme"]),
             closeBehavior is MinimizeToTray or Exit ? closeBehavior : null,
-            GetBool(timeTracker["BrowserFallback"], false));
+            GetBool(timeTracker["BrowserFallback"], false),
+            GetBool(timeTracker["JournalUntrackedDomains"], false));
     }
 
     private static string GetString(JsonNode? value, string fallback) =>

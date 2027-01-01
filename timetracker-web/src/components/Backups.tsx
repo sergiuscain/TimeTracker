@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
 const key = 'timetracker.weekly-goals.v1';
 type Entry = { id: string; date: string };
-type Preview = { id: string; digest: string; created: string; first: string | null; last: string | null; count: number; goals: number; groups: number; browserFallback: boolean };
+type Preview = { id: string; digest: string; created: string; first: string | null; last: string | null; count: number; goals: number; groups: number; browserFallback: boolean; journalUntrackedDomains: boolean };
 const date = (value: string | null) => value ? new Date(value.endsWith('Z') ? value : value + 'Z').toLocaleString('ru-RU') : '—';
 
 export function Backups() {
@@ -34,7 +34,8 @@ export function Backups() {
                 if (id) void run(async () => setPreview(await api.get<Preview>(`/backups/${id}`)));
             }}><option value="">Выберите копию для проверки</option>{files.map(f => <option key={f.id} value={f.id}>{date(f.date)} · {f.id}</option>)}</select>
             {preview && <div className="space-y-2"><p>Копия от {date(preview.created)} · Сессий: {preview.count} · Групп: {preview.groups} · Целей: {preview.goals}</p>
-                <p>{date(preview.first)} — {date(preview.last)}. Браузеры: {preview.browserFallback ? 'учитывать остаток без адреса' : 'только выбранные сайты'}.</p>
+                <p>{date(preview.first)} — {date(preview.last)}. Браузеры: {preview.browserFallback ? 'учитывать остальное время по правилам браузеров' : 'учитывать время по правилам сайтов'}.</p>
+                <p>После восстановления запись доменов сайтов без правила будет {preview.journalUntrackedDomains ? 'включена' : 'отключена'}.</p>
                 <p>Данные текущей базы будут заменены. Путь к базе и автозапуск останутся прежними. Перед заменой создадим копию для отката. После восстановления окно перезагрузится.</p>
                 <Button variant="destructive" disabled={busy} onClick={() => run(async () => {
                     const result = await api.post<{goals:unknown; rollback:string}>('/backups/restore', { id: preview.id, digest: preview.digest, currentGoals: goals() });

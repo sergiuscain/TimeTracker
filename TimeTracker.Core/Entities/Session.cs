@@ -4,7 +4,9 @@ public class Session
 {
     public Guid Id { get; set; } = Guid.NewGuid();
 
-    // Убрали GroupId
+    public Guid? AssignedGroupId { get; set; }
+    public string? BrowserFallbackProcessName { get; set; }
+
     public string ProcessName { get; set; } = string.Empty;
     public string? DisplayName { get; set; }
 

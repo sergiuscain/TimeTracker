@@ -13,6 +13,8 @@ namespace TimeTracker.Api.Controllers;
 [Route("api/backups")]
 public sealed class BackupsController(AppDbContext db, ActiveProcessTracker tracker) : ControllerBase
 {
+    private const int CurrentVersion = 3;
+
     public record Goal(string Mode, int Minutes);
     public record Snapshot(int Version, DateTime Created, List<Group> Groups, List<Session> Sessions,
         AppSettingsResponse Settings, Dictionary<Guid, Goal> Goals,
@@ -22,12 +24,15 @@ public sealed class BackupsController(AppDbContext db, ActiveProcessTracker trac
     private static string Filename(Guid id) => Path.Combine(Folder, $"{id:D}.json");
     private static string Digest(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
 
-    private static bool Valid(Snapshot data) => data is { Version: 1 or 2, Groups: not null, Sessions: not null, Goals: not null, Settings: not null }
+    private static bool Valid(Snapshot data) => data is { Version: 1 or 2 or CurrentVersion, Groups: not null, Sessions: not null, Goals: not null, Settings: not null }
         && data.Created != default && data.Groups.All(g => g != null && g.Id != Guid.Empty && !string.IsNullOrWhiteSpace(g.Name)
             && g.Color != null && g.Tasks != null && g.Tasks.All(t => t != null && t.GroupId == g.Id && t.Id != Guid.Empty
                 && !string.IsNullOrWhiteSpace(t.ProcessName) && t.DisplayName != null))
         && data.Sessions.All(s => s != null && s.Id != Guid.Empty && s.StartedAt != default && s.AccumulatedSeconds >= 0
-            && !string.IsNullOrWhiteSpace(s.ProcessName) && s.LastHeartbeatAt >= s.StartedAt && s.IsActive == (s.EndedAt == null))
+            && !string.IsNullOrWhiteSpace(s.ProcessName) && s.LastHeartbeatAt >= s.StartedAt && s.IsActive == (s.EndedAt == null)
+            && (s.AssignedGroupId == null || SessionGrouping.CanAssign(s) && data.Groups.Any(g => g.Id == s.AssignedGroupId))
+            && (s.BrowserFallbackProcessName == null || TrackedResource.IsWebsite(s.ProcessName)
+                && TrackedResource.IsKnownBrowser(s.BrowserFallbackProcessName)))
         && (data.Version == 1 || data.DiscoveredApplications is not null
             && data.DiscoveredApplications.All(app => app != null && !string.IsNullOrWhiteSpace(app.ProcessName)
                 && !TrackedResource.IsWebsite(app.ProcessName)
@@ -36,7 +41,7 @@ public sealed class BackupsController(AppDbContext db, ActiveProcessTracker trac
             && data.DiscoveredApplications.Select(app => app.ProcessName).Distinct().Count() == data.DiscoveredApplications.Count)
         && data.Goals.Values.All(g => g is { Mode: "minimum" or "maximum", Minutes: > 0 and <= 10080 })
         && data.Settings is { GracePeriodSeconds: >= 0 and <= 3600, MinActiveSessionDurationSeconds: >= 0 and <= 3600,
-            Theme: null or "graphite" or "aurora" or "amethyst" or "cloud" or "sand", CloseBehavior: null or "exit" or "minimizeToTray" };
+            Theme: null or "classic" or "slate" or "graphite" or "aurora" or "amethyst" or "cloud" or "sand", CloseBehavior: null or "exit" or "minimizeToTray" };
 
     private static (Snapshot Data, string Hash) Read(Guid id)
     {
@@ -49,12 +54,14 @@ public sealed class BackupsController(AppDbContext db, ActiveProcessTracker trac
             throw new InvalidDataException();
         var data = payload.Deserialize<Snapshot>() ?? throw new InvalidDataException();
         if (!Valid(data)) throw new InvalidDataException();
+        if (data.Version is 1 or 2)
+            data = data with { Settings = data.Settings with { JournalUntrackedDomains = false } };
         return (data, Digest(bytes));
     }
 
     private Guid Save(Dictionary<Guid, Goal> goals)
     {
-        var data = new Snapshot(2, DateTime.UtcNow,
+        var data = new Snapshot(CurrentVersion, DateTime.UtcNow,
             db.Groups.IgnoreQueryFilters().AsNoTracking().Include(g => g.Tasks).ToList(),
             db.Sessions.AsNoTracking().ToList(), SettingsController.Current(), goals,
             db.DiscoveredApplications.AsNoTracking().ToList());
@@ -93,7 +100,8 @@ public sealed class BackupsController(AppDbContext db, ActiveProcessTracker trac
             var (data, hash) = Read(id);
             return Ok(new { id, digest = hash, data.Created, count = data.Sessions.Count,
                 first = data.Sessions.Min(s => (DateTime?)s.StartedAt), last = data.Sessions.Max(s => (DateTime?)s.LastHeartbeatAt),
-                groups = data.Groups.Count(g => !g.IsDeleted), goals = data.Goals.Count, data.Settings.BrowserFallback });
+                groups = data.Groups.Count(g => !g.IsDeleted), goals = data.Goals.Count, data.Settings.BrowserFallback,
+                data.Settings.JournalUntrackedDomains });
         }
         catch (Exception ex) when (ex is IOException or JsonException or InvalidDataException)
         {
@@ -124,10 +132,10 @@ public sealed class BackupsController(AppDbContext db, ActiveProcessTracker trac
         // Bulk deletes bypass EF's identity map.
         db.ChangeTracker.Clear();
         db.Groups.AddRange(data.Groups);
-        db.DiscoveredApplications.AddRange(data.Version == 2 ? data.DiscoveredApplications! : KnownApplications(data));
+        db.DiscoveredApplications.AddRange(data.Version == 1 ? KnownApplications(data) : data.DiscoveredApplications!);
         foreach (var row in data.Sessions)
         {
-            if (row.IsActive && row.AccumulatedSeconds < data.Settings.MinActiveSessionDurationSeconds) continue;
+            if (row.IsActive && row.AssignedGroupId == null && row.AccumulatedSeconds < data.Settings.MinActiveSessionDurationSeconds) continue;
             row.EndedAt ??= row.LastHeartbeatAt;
             row.IsActive = false;
             db.Sessions.Add(row);
@@ -141,6 +149,7 @@ public sealed class BackupsController(AppDbContext db, ActiveProcessTracker trac
         options["GracePeriodSeconds"] = data.Settings.GracePeriodSeconds;
         options["MinActiveSessionDurationSeconds"] = data.Settings.MinActiveSessionDurationSeconds;
         options["BrowserFallback"] = data.Settings.BrowserFallback;
+        options["JournalUntrackedDomains"] = data.Settings.JournalUntrackedDomains;
         json["Application"]!["Theme"] = data.Settings.Theme;
         json["Application"]!["CloseBehavior"] = data.Settings.CloseBehavior;
         void Replace(byte[] bytes)

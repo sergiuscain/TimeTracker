@@ -56,11 +56,15 @@ await Tick(1000);
 Check(tracker.Status.Resource == "website:chat.qwen.ai", "site wins");
 watcher.Process = new("website:other.test", "other.test", midnight, "chrome");
 await Tick(1000);
-Check(tracker.Status.Resource == "chrome" && !db.Sessions.Any(s => s.ProcessName.Contains("other.test")), "anonymous fallback");
+await Tick(1000);
+Check(tracker.Status.Resource == "chrome" && tracker.Status.GroupId == group.Id && tracker.Status.Seconds == 1
+    && !db.Sessions.Any(s => s.ProcessName == "website:other.test"),
+    "without opt-in, browser fallback counts time by process without writing the observed domain");
+settings.CurrentValue.MinActiveSessionDurationSeconds = 10;
 settings.CurrentValue.BrowserFallback = false;
 await Tick(1000);
-Check(tracker.Status.Resource == null, "unmatched site");
-settings.CurrentValue.MinActiveSessionDurationSeconds = 10;
+Check(tracker.Status.Resource == null && !db.Sessions.Any(s => s.ProcessName == "website:other.test"),
+    "without opt-in or browser fallback, unruled observations create no session");
 await Tick(0, true);
 Check(!db.Sessions.Any(s => s.IsActive) && db.Sessions.Count() == 2, "short dangling sessions");
 db.ChangeTracker.Clear();
@@ -112,13 +116,14 @@ Check(controller.Preview(id) is BadRequestObjectResult, "checksum");
 File.WriteAllText(file, "{");
 Check(controller.Preview(id) is BadRequestObjectResult, "truncated backup");
 await DiscoveryChecks.RunAsync(folder.FullName, Check);
+await SessionAssignmentChecks.RunAsync(folder.FullName, Check);
 db.Dispose();
 folder.Delete(true);
 
-sealed class Clock : TimeProvider
+sealed class Clock(DateTime? startedAt = null) : TimeProvider
 {
     private long ticks;
-    private readonly DateTime start = new DateTime(2026, 12, 12, 23, 59, 55, DateTimeKind.Local).ToUniversalTime();
+    private readonly DateTime start = startedAt ?? new DateTime(2026, 12, 12, 23, 59, 55, DateTimeKind.Local).ToUniversalTime();
     public override long TimestampFrequency => TimeSpan.TicksPerSecond;
     public override long GetTimestamp() => ticks;
     public override DateTimeOffset GetUtcNow() => start.AddTicks(ticks);

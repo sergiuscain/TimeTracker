@@ -7,6 +7,7 @@ export interface AppSettings {
     gracePeriodSeconds: number;
     minActiveSessionDurationSeconds: number;
     browserFallback: boolean;
+    journalUntrackedDomains: boolean;
     launchAtStartup: boolean;
     theme: ThemeName;
     closeBehavior: CloseBehavior | null;
@@ -42,6 +43,10 @@ export interface Session {
     lastHeartbeatAt: string;
     accumulatedSeconds: number;
     isActive: boolean;
+    assignedGroupId: string | null;
+    groupId: string | null;
+    ruleProcessName: string | null;
+    canAssignGroup: boolean;
 }
 
 export interface RunningProcess {
@@ -68,4 +73,5 @@ export interface StatsResult {
     groups: GroupStat[];
     timeline: TimelinePoint[];
     processDisplayNames: Record<string, string>;
+    secondsByRule: Record<string, number>;
 }

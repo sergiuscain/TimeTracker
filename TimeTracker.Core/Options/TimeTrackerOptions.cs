@@ -3,6 +3,7 @@
 public class TimeTrackerOptions
 {
     public bool BrowserFallback { get; set; }
+    public bool JournalUntrackedDomains { get; set; }
     /// <summary>
     /// Период ожидания (в секундах) перед закрытием сессии при неактивности.
     /// Позволяет избежать фрагментации сессий при кратковременных переключениях окон.

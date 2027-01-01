@@ -98,6 +98,13 @@ namespace TimeTracker.Infrastructure.Migrations
                     b.Property<long>("AccumulatedSeconds")
                         .HasColumnType("INTEGER");
 
+                    b.Property<Guid?>("AssignedGroupId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("BrowserFallbackProcessName")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("DisplayName")
                         .HasMaxLength(512)
                         .HasColumnType("TEXT");

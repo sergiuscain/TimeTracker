@@ -23,27 +23,10 @@ public class StatsService : IStatsService
         IReadOnlyList<Session> sessions = await _sessions.GetRangeAsync(fromUtc, toUtc, ct);
         IReadOnlyList<Group> groups = await _groups.GetAllAsync(ct);
 
-        // Строим маппинг: ProcessName -> GroupId
-        Dictionary<string, Guid> processToGroup = new(StringComparer.OrdinalIgnoreCase);
+        var grouping = new SessionGrouping(groups);
+        Dictionary<Guid, Group> groupMap = groups.ToDictionary(group => group.Id);
         Dictionary<string, string> processDisplayNames = new(StringComparer.OrdinalIgnoreCase);
-        List<(string ResourceName, Guid GroupId, string DisplayName)> websiteTasks = new();
-
-        foreach (Group group in groups.Where(g => !g.IsDeleted))
-        {
-            foreach (GroupTask task in group.Tasks.Where(t => t.IsEnabled))
-            {
-                if (!processToGroup.ContainsKey(task.ProcessName))
-                    processToGroup[task.ProcessName] = group.Id;
-
-                if (!processDisplayNames.ContainsKey(task.ProcessName))
-                    processDisplayNames[task.ProcessName] = task.DisplayName;
-
-                if (TrackedResource.IsWebsite(task.ProcessName))
-                    websiteTasks.Add((task.ProcessName, group.Id, task.DisplayName));
-            }
-        }
-
-        Dictionary<Guid, Group> groupMap = groups.ToDictionary(g => g.Id, g => g);
+        Dictionary<Guid, long> secondsByRule = new();
 
         // Считаем по группам
         Dictionary<Guid, long> totalByGroup = new();
@@ -53,28 +36,17 @@ public class StatsService : IStatsService
 
         foreach (Session session in sessions)
         {
-            string? configuredDisplayName = null;
-            if (!processToGroup.TryGetValue(session.ProcessName, out Guid groupId))
-            {
-                var matchingTask = websiteTasks
-                    .Where(t => TrackedResource.Matches(t.ResourceName, session.ProcessName))
-                    .OrderByDescending(t => TrackedResource.WebsiteSpecificity(t.ResourceName))
-                    .FirstOrDefault();
-                if (matchingTask == default)
-                    continue;
+            var attribution = grouping.Resolve(session);
+            if (attribution == null) continue;
+            var groupId = attribution.Group.Id;
+            if (query.GroupId.HasValue && query.GroupId.Value != groupId) continue;
 
-                groupId = matchingTask.GroupId;
-                configuredDisplayName = matchingTask.DisplayName;
-            }
-
-            if (!groupMap.ContainsKey(groupId) || groupMap[groupId].IsDeleted)
-                continue;
-            if (query.GroupId.HasValue && query.GroupId.Value != groupId)
-                continue;
-
-            processDisplayNames[session.ProcessName] = configuredDisplayName
-                ?? processDisplayNames.GetValueOrDefault(session.ProcessName)
-                ?? session.ProcessName;
+            string displayName = TrackedResource.IsWebsite(session.ProcessName)
+                ? session.ProcessName[TrackedResource.WebsitePrefix.Length..]
+                : session.ProcessName;
+            processDisplayNames.TryAdd(session.ProcessName, displayName);
+            if (attribution.Rule is { } rule && rule.ProcessName != session.BrowserFallbackProcessName)
+                processDisplayNames[session.ProcessName] = rule.DisplayName;
 
             // Фильтрация по UTC-границам (они уже соответствуют локальным дням)
             if (session.StartedAt < fromUtc || session.StartedAt >= toUtc)
@@ -82,6 +54,8 @@ public class StatsService : IStatsService
 
             long seconds = session.AccumulatedSeconds;
             if (seconds <= 0) continue;
+            if (attribution.Rule is { } appliedRule)
+                secondsByRule[appliedRule.Id] = secondsByRule.GetValueOrDefault(appliedRule.Id) + seconds;
 
             totalByGroup[groupId] = totalByGroup.GetValueOrDefault(groupId) + seconds;
 
@@ -114,7 +88,7 @@ public class StatsService : IStatsService
             .Select(kv => new TimelinePoint(kv.Key, kv.Value))
             .ToList();
 
-        return new StatsResult(groupStats, timeline, processDisplayNames, DateOnly.FromDateTime(fromUtc.ToLocalTime()));
+        return new StatsResult(groupStats, timeline, processDisplayNames, DateOnly.FromDateTime(fromUtc.ToLocalTime()), secondsByRule);
     }
 
     private static (DateTime FromUtc, DateTime ToUtc) ResolveRange(StatsQuery query)

@@ -31,9 +31,9 @@ public class SessionService : ISessionService
         _options = options;
     }
 
-    private async Task Finish(Session session, CancellationToken ct, bool split = false)
+    private async Task Finish(Session session, CancellationToken ct, bool keep = false)
     {
-        if (!split && session.AccumulatedSeconds < _options.CurrentValue.MinActiveSessionDurationSeconds)
+        if (!keep && session.AssignedGroupId == null && session.AccumulatedSeconds < _options.CurrentValue.MinActiveSessionDurationSeconds)
             await _sessions.DeleteAsync(session, ct);
         else
         {
@@ -58,20 +58,32 @@ public class SessionService : ISessionService
             wall <= TimeSpan.Zero || Math.Abs((wall - elapsed).TotalSeconds) > 1;
         var options = _options.CurrentValue;
         var midnight = now.ToLocalTime().Date.ToUniversalTime();
-        Group? Match(string name) => groups.Where(g => !g.IsDeleted)
-            .SelectMany(g => g.Tasks.Where(t => t.IsEnabled && TrackedResource.Matches(t.ProcessName, name))
-                .Select(t => (Group: g, Rule: t.ProcessName)))
-            .OrderByDescending(x => TrackedResource.WebsiteSpecificity(x.Rule))
-            .Select(x => x.Group).FirstOrDefault();
-
+        var grouping = new SessionGrouping(groups);
         string? name = process?.ProcessName;
-        if (process?.Browser is string browser && (!TrackedResource.IsWebsite(process.ProcessName) || Match(process.ProcessName) == null))
+        string? fallback = null;
+        bool hasWebsiteRule = false;
+        bool journalUntrackedDomain = false;
+        if (process?.Browser is string browser)
+        {
             name = options.BrowserFallback ? browser : null;
-        var group = name == null ? null : Match(name);
+            if (TrackedResource.TryGetWebsiteHost(process.ProcessName, out string host))
+            {
+                string website = TrackedResource.WebsitePrefix + host;
+                hasWebsiteRule = grouping.Match(website) != null;
+                journalUntrackedDomain = !hasWebsiteRule && options.JournalUntrackedDomains && !process.WebsiteFromCache;
+                if (hasWebsiteRule || journalUntrackedDomain)
+                {
+                    name = website;
+                    if (journalUntrackedDomain && options.BrowserFallback)
+                        fallback = browser;
+                }
+            }
+        }
+        var rule = name == null ? null : grouping.Match(name);
         bool pending = false;
         string? discoveredApplication = null;
-        // Website observations and browser fallback keep their existing rule-only behavior.
-        if (group == null && process is { Browser: null } && name is not null &&
+        // Discovery prompts are for applications.
+        if (rule == null && process is { Browser: null } && name is not null &&
             !string.IsNullOrWhiteSpace(name) && !TrackedResource.IsWebsite(name.Trim()))
         {
             name = TrackedResource.NormalizeTaskName(name);
@@ -83,7 +95,7 @@ public class SessionService : ISessionService
                 pending = app is null || app.Decision == ApplicationDecision.Pending;
             }
         }
-        if (group == null && !pending) name = null;
+        if (rule == null && !pending && !journalUntrackedDomain) name = null;
 
         var fractions = new Dictionary<Guid, long>();
         Session? current = null;
@@ -91,8 +103,10 @@ public class SessionService : ISessionService
         var start = now;
         foreach (var row in active)
         {
-            bool selected = row.ProcessName == name;
-            bool continuous = !gap && selected && previous.Resource == name && row.LastHeartbeatAt == previous.SampledAt;
+            bool sameResource = row.ProcessName == name;
+            // A site rule gives the domain the same identity across browsers and fallback settings.
+            bool selected = sameResource && (hasWebsiteRule || row.BrowserFallbackProcessName == fallback);
+            bool continuous = !gap && selected && previous.SessionId == row.Id && row.LastHeartbeatAt == previous.SampledAt;
             long fraction = _tracker.Remainders.GetValueOrDefault(row.Id);
             if (continuous && row.LastHeartbeatAt < midnight)
             {
@@ -100,13 +114,15 @@ public class SessionService : ISessionService
                 row.AccumulatedSeconds += (fraction + before) / TimeSpan.TicksPerSecond;
                 carry = (fraction + before) % TimeSpan.TicksPerSecond + elapsed.Ticks - before;
                 row.LastHeartbeatAt = midnight;
-                await Finish(row, ct, split: true);
+                await Finish(row, ct, keep: true);
                 start = midnight;
                 continue;
             }
-            if (gap || row.StartedAt < midnight || (!continuous && (now - row.LastHeartbeatAt).TotalSeconds > options.GracePeriodSeconds))
+            bool attributionChanged = sameResource && !selected;
+            if (gap || attributionChanged || row.StartedAt < midnight || (!continuous && (now - row.LastHeartbeatAt).TotalSeconds > options.GracePeriodSeconds))
             {
-                await Finish(row, ct);
+                // Splitting an unruled domain by browser attribution must preserve its recorded time.
+                await Finish(row, ct, keep: attributionChanged && row.AccumulatedSeconds > 0);
                 continue;
             }
             if (selected)
@@ -122,7 +138,13 @@ public class SessionService : ISessionService
             {
                 // Release the filtered unique key before inserting the continuation.
                 await _sessions.SaveChangesAsync(ct);
-                current = new Session { ProcessName = name, DisplayName = name.Replace(TrackedResource.WebsitePrefix, ""), StartedAt = start };
+                current = new Session
+                {
+                    ProcessName = name,
+                    DisplayName = TrackedResource.IsWebsite(name) ? name[TrackedResource.WebsitePrefix.Length..] : name,
+                    BrowserFallbackProcessName = fallback,
+                    StartedAt = start
+                };
                 await _sessions.AddAsync(current, ct);
             }
             current.LastHeartbeatAt = now;
@@ -135,8 +157,9 @@ public class SessionService : ISessionService
         await _sessions.SaveChangesAsync(ct);
         _tracker.Remainders = fractions;
         _tracker.Timestamp = stamp;
+        var group = current is null ? null : grouping.Resolve(current)?.Group;
         _tracker.Status = new(now, name, group?.Id, group?.Name, current?.AccumulatedSeconds ?? 0,
-            group == null ? previous.LastTrackedAt : now, pending);
+            group == null ? previous.LastTrackedAt : now, pending, current?.Id);
         return discoveredApplication;
     }
 
@@ -157,6 +180,53 @@ public class SessionService : ISessionService
         return await _sessions.GetRangeAsync(fromUtc, toUtc, ct);
     }
 
+    public async Task AssignGroupAsync(Guid id, Guid? groupId, CancellationToken ct = default)
+    {
+        Session session = await FindSessionAsync(id, ct);
+        if (!SessionGrouping.CanAssign(session))
+            throw new ArgumentException("Группу можно назначить сессии браузера.");
+
+        var groups = await _groups.GetAllAsync(ct);
+        if (groupId.HasValue && !groups.Any(group => !group.IsDeleted && group.Id == groupId))
+            throw new KeyNotFoundException("Группа не найдена.");
+
+        session.AssignedGroupId = groupId;
+        await _sessions.SaveChangesAsync(ct);
+
+        var status = _tracker.Status;
+        if (status.SessionId == id)
+        {
+            var group = new SessionGrouping(groups).Resolve(session)?.Group;
+            _tracker.Status = status with
+            {
+                GroupId = group?.Id,
+                Group = group?.Name,
+                LastTrackedAt = group == null ? status.LastTrackedAt : status.SampledAt
+            };
+        }
+    }
+
+    public async Task EndSessionAsync(Guid id, CancellationToken ct = default)
+    {
+        Session session = await FindSessionAsync(id, ct);
+        if (!session.IsActive) return;
+
+        await Finish(session, ct, keep: true);
+        await _sessions.SaveChangesAsync(ct);
+        ForgetSession(id);
+    }
+
+    private async Task<Session> FindSessionAsync(Guid id, CancellationToken ct) =>
+        await _sessions.GetByIdAsync(id, ct) ?? throw new KeyNotFoundException("Сессия не найдена.");
+
+    private void ForgetSession(Guid id)
+    {
+        _tracker.Remainders.Remove(id);
+        var status = _tracker.Status;
+        if (status.SessionId == id)
+            _tracker.Status = new(SampledAt: status.SampledAt, LastTrackedAt: status.LastTrackedAt);
+    }
+
     public async Task RemoveSessionAsync(Guid id, CancellationToken ct = default)
     {
         Session? session = await _sessions.GetByIdAsync(id, ct);
@@ -164,6 +234,7 @@ public class SessionService : ISessionService
         {
             await _sessions.DeleteAsync(session, ct);
             await _sessions.SaveChangesAsync(ct);
+            ForgetSession(id);
         }
     }
 }

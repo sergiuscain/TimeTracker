@@ -40,14 +40,14 @@ public class WindowsProcessWatcher : IProcessWatcher
             if (name == "explorer") return [];
 
             var start = process.StartTime.ToUniversalTime();
-            var isBrowser = IsKnownBrowser(name);
+            var isBrowser = TrackedResource.IsKnownBrowser(name);
             var observedHost = isBrowser ? TryGetWebsiteHost(window) : null;
             if (GetVisibleForegroundWindow() != window) return [];
             if (!isBrowser) return [new(name, name, start)];
 
             var host = _websiteCache.GetOrRemember((int)pid, start, observedHost);
             return host is null ? [new(name, name, start, name)]
-                : [new(TrackedResource.WebsitePrefix + host, host, start, name)];
+                : [new(TrackedResource.WebsitePrefix + host, host, start, name, WebsiteFromCache: observedHost is null)];
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
@@ -105,13 +105,6 @@ public class WindowsProcessWatcher : IProcessWatcher
             return null;
         }
     }
-
-    private static bool IsKnownBrowser(string processName) =>
-        processName is "chrome" or "msedge" or "firefox" or "browser" or "yandex" or
-            "opera" or "opera_gx" or "brave" or "vivaldi" or "arc" or "waterfox" or
-            "librewolf" or "tor" or "floorp" or "zen" or "sidekick" or "maxthon" or
-            "avastbrowser" or "chromium" or "iexplore" or "palemoon" or "thorium" or
-            "iridium" or "coc_coc";
 
     private static bool ContainsAddressBarHint(string identity) =>
         identity.Contains("адрес", StringComparison.OrdinalIgnoreCase) ||

@@ -1,6 +1,11 @@
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{json, Map, Value};
-use std::{fs, path::PathBuf, time::SystemTime};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    sync::Mutex,
+    time::SystemTime,
+};
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -11,14 +16,14 @@ use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_shell::ShellExt;
 
-#[derive(Deserialize, Serialize)]
+#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct AppSettings {
     connection_string: String,
     grace_period_seconds: u32,
     min_active_session_duration_seconds: u32,
-    #[serde(default)]
     browser_fallback: bool,
+    journal_untracked_domains: bool,
     launch_at_startup: bool,
     theme: Option<String>,
     close_behavior: Option<String>,
@@ -34,9 +39,8 @@ fn config_path() -> Result<PathBuf, String> {
     Ok(directory.join("config.json"))
 }
 
-fn read_config() -> Result<(PathBuf, Value), String> {
-    let path = config_path()?;
-    let config = match fs::read_to_string(&path) {
+fn read_config(path: &Path) -> Result<Value, String> {
+    let config = match fs::read_to_string(path) {
         Ok(contents) => serde_json::from_str(&contents)
             .map_err(|error| format!("Failed to parse {}: {error}", path.display()))?,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => json!({
@@ -60,7 +64,7 @@ fn read_config() -> Result<(PathBuf, Value), String> {
         return Err("The TimeTracker config must contain a JSON object.".to_string());
     }
 
-    Ok((path, config))
+    Ok(config)
 }
 
 fn config_settings(config: &Value) -> AppSettings {
@@ -89,7 +93,14 @@ fn config_settings(config: &Value) -> AppSettings {
             "/TimeTracker/MinActiveSessionDurationSeconds",
             10,
         ),
-        browser_fallback: config.pointer("/TimeTracker/BrowserFallback").and_then(Value::as_bool).unwrap_or(false),
+        browser_fallback: config
+            .pointer("/TimeTracker/BrowserFallback")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        journal_untracked_domains: config
+            .pointer("/TimeTracker/JournalUntrackedDomains")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
         launch_at_startup: config
             .pointer("/Application/LaunchAtStartup")
             .and_then(Value::as_bool)
@@ -120,7 +131,7 @@ fn set_config_value(
     Ok(())
 }
 
-fn write_config(path: &PathBuf, config: &Value) -> Result<(), String> {
+fn write_config(path: &Path, config: &Value) -> Result<(), String> {
     let nonce = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .map_err(|error| format!("System clock error: {error}"))?
@@ -170,68 +181,67 @@ fn write_config(path: &PathBuf, config: &Value) -> Result<(), String> {
 
 #[tauri::command]
 fn get_app_settings() -> Result<AppSettings, String> {
-    let (_, config) = read_config()?;
-    Ok(config_settings(&config))
+    Ok(config_settings(&read_config(&config_path()?)?))
 }
 
+static SETTINGS_WRITE_LOCK: Mutex<()> = Mutex::new(());
+
 #[tauri::command]
-fn save_app_settings(settings: AppSettings) -> Result<AppSettings, String> {
-    if settings.connection_string.trim().is_empty()
-        || settings.connection_string.len() > 1024
-        || settings.grace_period_seconds > 3600
-        || settings.min_active_session_duration_seconds > 3600
-    {
-        return Err("Некорректные значения настроек приложения.".to_string());
-    }
+fn save_app_settings(settings: Map<String, Value>) -> Result<AppSettings, String> {
+    let _guard = SETTINGS_WRITE_LOCK
+        .lock()
+        .map_err(|error| error.to_string())?;
+    save_config_settings(&config_path()?, settings)
+}
 
-    if !matches!(
-        settings.theme.as_deref(),
-        Some("graphite" | "aurora" | "amethyst" | "classic" | "slate")
-    ) {
-        return Err("Выбрана неизвестная тема оформления.".to_string());
+fn save_config_settings(path: &Path, settings: Map<String, Value>) -> Result<AppSettings, String> {
+    let mut config = read_config(path)?;
+    for (name, mut value) in settings {
+        let (section, key) = match name.as_str() {
+            "connectionString" => {
+                let connection = value.as_str().unwrap_or_default();
+                if connection.trim().is_empty() || connection.len() > 1024 {
+                    return Err("Укажите допустимую строку подключения к базе данных.".to_string());
+                }
+                value = json!(connection.trim());
+                ("ConnectionStrings", "Default")
+            }
+            "gracePeriodSeconds" | "minActiveSessionDurationSeconds" => {
+                if !value.as_u64().is_some_and(|seconds| seconds <= 3600) {
+                    return Err("Некорректная длительность в настройках приложения.".to_string());
+                }
+                let key = if name == "gracePeriodSeconds" {
+                    "GracePeriodSeconds"
+                } else {
+                    "MinActiveSessionDurationSeconds"
+                };
+                ("TimeTracker", key)
+            }
+            "browserFallback" if value.is_boolean() => ("TimeTracker", "BrowserFallback"),
+            "journalUntrackedDomains" if value.is_boolean() => {
+                ("TimeTracker", "JournalUntrackedDomains")
+            }
+            "launchAtStartup" if value.is_boolean() => ("Application", "LaunchAtStartup"),
+            "theme" => {
+                if !matches!(
+                    value.as_str(),
+                    Some("graphite" | "aurora" | "amethyst" | "classic" | "slate")
+                ) {
+                    return Err("Выбрана неизвестная тема оформления.".to_string());
+                }
+                ("Application", "Theme")
+            }
+            "closeBehavior" => {
+                if !value.is_null() && !matches!(value.as_str(), Some("minimizeToTray" | "exit")) {
+                    return Err("Выбран неизвестный вариант закрытия приложения.".to_string());
+                }
+                ("Application", "CloseBehavior")
+            }
+            _ => return Err(format!("Некорректное значение настройки: {name}")),
+        };
+        set_config_value(&mut config, section, key, value)?;
     }
-    if !matches!(
-        settings.close_behavior.as_deref(),
-        None | Some("minimizeToTray" | "exit")
-    ) {
-        return Err("Выбран неизвестный вариант закрытия приложения.".to_string());
-    }
-
-    let (path, mut config) = read_config()?;
-    set_config_value(
-        &mut config,
-        "ConnectionStrings",
-        "Default",
-        Value::String(settings.connection_string.trim().to_string()),
-    )?;
-    set_config_value(
-        &mut config,
-        "TimeTracker",
-        "GracePeriodSeconds",
-        json!(settings.grace_period_seconds),
-    )?;
-    set_config_value(
-        &mut config,
-        "TimeTracker",
-        "MinActiveSessionDurationSeconds",
-        json!(settings.min_active_session_duration_seconds),
-    )?;
-    set_config_value(
-        &mut config,
-        "Application",
-        "LaunchAtStartup",
-        json!(settings.launch_at_startup),
-    )?;
-    set_config_value(&mut config, "Application", "Theme", json!(settings.theme))?;
-    set_config_value(
-        &mut config,
-        "Application",
-        "CloseBehavior",
-        json!(settings.close_behavior),
-    )?;
-    set_config_value(&mut config, "TimeTracker", "BrowserFallback", json!(settings.browser_fallback))?;
-    write_config(&path, &config)?;
-
+    write_config(path, &config)?;
     Ok(config_settings(&config))
 }
 
@@ -461,7 +471,7 @@ mod tests {
     }
 
     #[test]
-    fn settings_write_preserves_other_config_and_replaces_existing_file() {
+    fn remembering_tray_preserves_an_external_domain_journal_opt_out() {
         let nonce = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
             .unwrap()
@@ -469,17 +479,42 @@ mod tests {
         let directory = std::env::temp_dir().join(format!("timetracker-settings-{nonce}"));
         fs::create_dir_all(&directory).unwrap();
         let path = directory.join("config.json");
-        let mut config = json!({ "Other": { "Keep": true } });
-
-        set_config_value(&mut config, "Application", "Theme", json!("graphite")).unwrap();
+        let mut config = json!({
+            "TimeTracker": { "JournalUntrackedDomains": true, "BrowserFallback": true },
+            "Application": { "Theme": "aurora", "LaunchAtStartup": false },
+            "Other": { "Keep": true }
+        });
         write_config(&path, &config).unwrap();
-        set_config_value(&mut config, "Application", "Theme", json!("aurora")).unwrap();
+        let cached = config_settings(&read_config(&path).unwrap());
+        assert!(cached.journal_untracked_domains);
+
+        config["TimeTracker"]["JournalUntrackedDomains"] = json!(false);
         write_config(&path, &config).unwrap();
 
-        let saved: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-        assert_eq!(saved.pointer("/Other/Keep"), Some(&Value::Bool(true)));
-        assert_eq!(saved.pointer("/Application/Theme"), Some(&json!("aurora")));
-        assert_eq!(config_settings(&saved).theme.as_deref(), Some("aurora"));
+        let tray = save_config_settings(
+            &path,
+            Map::from_iter([("closeBehavior".to_owned(), json!("minimizeToTray"))]),
+        )
+        .unwrap();
+        assert!(!tray.journal_untracked_domains);
+        assert_eq!(tray.close_behavior.as_deref(), Some("minimizeToTray"));
+        config["Application"]["CloseBehavior"] = json!("minimizeToTray");
+        assert_eq!(read_config(&path).unwrap(), config);
+
+        let preferences = save_config_settings(
+            &path,
+            Map::from_iter([
+                ("launchAtStartup".to_owned(), json!(true)),
+                ("closeBehavior".to_owned(), Value::Null),
+            ]),
+        )
+        .unwrap();
+        assert!(!preferences.journal_untracked_domains);
+        assert!(preferences.launch_at_startup);
+        assert_eq!(preferences.close_behavior, None);
+        config["Application"]["LaunchAtStartup"] = json!(true);
+        config["Application"]["CloseBehavior"] = Value::Null;
+        assert_eq!(read_config(&path).unwrap(), config);
 
         fs::remove_dir_all(directory).unwrap();
     }

@@ -14,9 +14,11 @@ export const settingsApi = {
     get: () => isTauri()
         ? invoke<AppSettingsResponse>("get_app_settings")
         : api.get<AppSettingsResponse>("/settings"),
-    update: (settings: AppSettings) => isTauri()
-        ? invoke<AppSettingsResponse>("save_app_settings", { settings })
-        : api.put<AppSettingsResponse>("/settings", settings),
+    update: async (settings: Partial<AppSettings>) => {
+        if (isTauri()) return invoke<AppSettingsResponse>("save_app_settings", { settings });
+        const current = await api.get<AppSettingsResponse>("/settings");
+        return api.put<AppSettingsResponse>("/settings", { ...current, theme: current.theme ?? "slate", ...settings });
+    },
 };
 
 export const groupsApi = {
@@ -41,6 +43,9 @@ export const sessionsApi = {
     getActive: () => api.get<Session[]>("/sessions/active"),
     getRange: (from: string, to: string, signal?: AbortSignal) =>
         api.get<Session[]>(`/sessions?from=${from}&to=${to}`, signal),
+    assignGroup: (id: string, groupId: string | null) =>
+        api.put<void>(`/sessions/${id}/group`, { groupId }),
+    end: (id: string) => api.post<void>(`/sessions/${id}/end`, {}),
     remove: (id: string) => api.delete<void>(`/sessions/${id}`),
 };
 

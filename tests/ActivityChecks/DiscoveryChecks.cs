@@ -3,6 +3,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using TimeTracker.Api;
 using TimeTracker.Api.Controllers;
 using TimeTracker.Core.Entities;
@@ -34,10 +35,13 @@ internal static class DiscoveryChecks
             ]
         };
         db.Groups.AddRange(games, archived);
-        db.Sessions.AddRange(
-            new() { ProcessName = "historyapp", IsActive = false, EndedAt = DateTime.UtcNow },
-            new() { ProcessName = "\u2003ИГРА\t", IsActive = false, EndedAt = DateTime.UtcNow });
         await db.SaveChangesAsync();
+        var now = DateTime.UtcNow;
+        foreach (var name in new[] { "historyapp", "\u2003ИГРА\t" })
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO Sessions (Id, ProcessName, StartedAt, EndedAt, LastHeartbeatAt, AccumulatedSeconds, IsActive)
+                VALUES ({Guid.NewGuid()}, {name}, {now}, {now}, {now}, {0}, {false})
+                """);
         await db.Database.MigrateAsync();
         check(!db.Database.HasPendingModelChanges(), "discovery migration matches EF model");
         check((await db.DiscoveredApplications.OrderBy(a => a.ProcessName).Select(a => a.ProcessName)
@@ -131,10 +135,40 @@ internal static class DiscoveryChecks
             && await db.DiscoveredApplications.AnyAsync(app => app.ProcessName == "latergame" && app.Decision == ApplicationDecision.Pending)
             && await db.Sessions.AnyAsync(s => s.ProcessName == "latergame" && s.AccumulatedSeconds == 10),
             "downgrade reports pending decisions and preserves unresolved time");
+        // EF may already have rolled back newer migrations before the discovery downgrade is refused.
+        await db.Database.MigrateAsync();
 
         var backups = new BackupsController(db, tracker);
         var backupId = JsonSerializer.SerializeToElement(((OkObjectResult)backups.Create(new())).Value).GetProperty("id").GetGuid();
         var digest = JsonSerializer.SerializeToElement(((OkObjectResult)backups.Preview(backupId)).Value).GetProperty("digest").GetString()!;
+        var backupsFolder = Path.Combine(Path.GetDirectoryName(ConfigHelper.GetConfigPath())!, "Backups");
+        async Task<(Guid Id, string Digest)> WriteLegacySnapshot(JsonObject payload)
+        {
+            payload["Settings"]!.AsObject().Remove("JournalUntrackedDomains");
+            foreach (var session in payload["Sessions"]!.AsArray())
+            {
+                session!.AsObject().Remove("AssignedGroupId");
+                session.AsObject().Remove("BrowserFallbackProcessName");
+            }
+            var id = Guid.NewGuid();
+            var checksum = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(payload)));
+            await File.WriteAllBytesAsync(Path.Combine(backupsFolder, id + ".json"),
+                JsonSerializer.SerializeToUtf8Bytes(new { Sha256 = checksum, Payload = payload }));
+            var preview = JsonSerializer.SerializeToElement(((OkObjectResult)backups.Preview(id)).Value);
+            check(!preview.GetProperty("JournalUntrackedDomains").GetBoolean(), $"backup v{payload["Version"]} previews domain journaling as disabled");
+            return (id, preview.GetProperty("digest").GetString()!);
+        }
+        void EnableDomainJournal()
+        {
+            var path = ConfigHelper.GetConfigPath();
+            var config = JsonNode.Parse(File.ReadAllText(path))!;
+            config["TimeTracker"]!["JournalUntrackedDomains"] = true;
+            File.WriteAllText(path, config.ToJsonString());
+        }
+        var v2Data = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(backupsFolder, backupId + ".json")))!
+            ["Payload"]!.AsObject();
+        v2Data["Version"] = 2;
+        var v2 = await WriteLegacySnapshot(v2Data);
         await groupService.AddTaskAsync(games.Id, "latergame", "Later Game");
         check(!(await db.DiscoveredApplications.AnyAsync(app => app.Decision == ApplicationDecision.Pending)),
             "manual group assignment settles the pending prompt");
@@ -150,23 +184,27 @@ internal static class DiscoveryChecks
             "backup from migrated data restores Unicode names, decisions and pending activity");
         await Tick("latergame");
         check(await apps.Decide(new("latergame", null), default) is NoContentResult
-            && !await db.Sessions.AnyAsync(s => s.ProcessName == "latergame")
-            && backups.Restore(new(backupId, digest, new())) is OkObjectResult
+            && !await db.Sessions.AnyAsync(s => s.ProcessName == "latergame"), "ignoring an application clears current time");
+        EnableDomainJournal();
+        check(backups.Restore(new(v2.Id, v2.Digest, new())) is OkObjectResult
+            && !SettingsController.Current().JournalUntrackedDomains
+            && await db.DiscoveredApplications.AnyAsync(app => app.ProcessName == "skipgame" && app.Decision == ApplicationDecision.Ignored)
+            && await db.DiscoveredApplications.AnyAsync(app => app.ProcessName == "latergame" && app.Decision == ApplicationDecision.Pending)
+            && await db.DiscoveredApplications.AnyAsync(app => app.ProcessName == "игра" && app.Decision == ApplicationDecision.Known)
             && await db.Sessions.AnyAsync(s => s.ProcessName == "latergame" && s.AccumulatedSeconds == 10),
-            "ignoring an application clears current time and a prior backup can restore it");
+            "backup v2 restores application decisions and sessions with domain journaling disabled");
 
         var legacyData = new BackupsController.Snapshot(1, DateTime.UtcNow, [archived],
             [new() { ProcessName = "legacyapp", IsActive = false, EndedAt = DateTime.UtcNow }],
             SettingsController.Current(), new());
-        var legacyId = Guid.NewGuid();
-        var legacyChecksum = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(legacyData)));
-        var legacyFile = Path.Combine(Path.GetDirectoryName(ConfigHelper.GetConfigPath())!, "Backups", legacyId + ".json");
-        await File.WriteAllBytesAsync(legacyFile, JsonSerializer.SerializeToUtf8Bytes(new { Sha256 = legacyChecksum, Payload = legacyData }));
-        var legacyDigest = JsonSerializer.SerializeToElement(((OkObjectResult)backups.Preview(legacyId)).Value)
-            .GetProperty("digest").GetString()!;
-        check(backups.Restore(new(legacyId, legacyDigest, new())) is OkObjectResult
+        var v1Data = JsonSerializer.SerializeToNode(legacyData)!.AsObject();
+        v1Data.Remove("DiscoveredApplications");
+        var v1 = await WriteLegacySnapshot(v1Data);
+        EnableDomainJournal();
+        check(backups.Restore(new(v1.Id, v1.Digest, new())) is OkObjectResult
+            && !SettingsController.Current().JournalUntrackedDomains
             && await db.DiscoveredApplications.CountAsync(app => app.Decision == ApplicationDecision.Known) == 4,
-            "legacy backup restoration recognizes its historical apps without prompting");
+            "backup v1 recognizes historical apps and disables domain journaling");
         check(discoveries.SequenceEqual(new[] { "newgame", "skipgame", "latergame" }),
             "decisions and backup restores do not emit discovery events");
 

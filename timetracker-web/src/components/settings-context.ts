@@ -5,7 +5,7 @@ type SettingsContextValue = {
     settings: AppSettings | null;
     loading: boolean;
     error: string | null;
-    saveSettings: (settings: AppSettings) => Promise<void>;
+    saveSettings: (settings: Partial<AppSettings>) => Promise<void>;
 };
 
 export const SettingsContext = createContext<SettingsContextValue | null>(null);

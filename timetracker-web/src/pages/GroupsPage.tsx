@@ -216,8 +216,7 @@ export function GroupsPage({ applicationsRevision }: { applicationsRevision: num
         setMove(undefined);
         try {
             const stats = await statsApi.get("All", 0);
-            const apps = stats.groups.find(g => g.groupId === source.id)?.apps ?? {};
-            const seconds = Object.entries(apps).reduce((sum, [name, time]) => match(name)?.task.id === task ? sum + time : sum, 0);
+            const seconds = stats.secondsByRule[task] ?? 0;
             setMove({ source: source.id, task, destination: destination.id,
                 impact: `За всю историю: «${source.name}» → «${destination.name}» · ${Math.floor(seconds / 3600)} ч ${Math.floor(seconds / 60) % 60} мин ${seconds % 60} с. Сами сессии не изменятся.` });
         } catch { setError("Не удалось рассчитать перенос."); }

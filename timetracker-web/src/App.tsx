@@ -35,13 +35,16 @@ type Tab = "dashboard" | "sessions" | "groups" | "settings" | "about";
 function AppShell() {
   const [tab, setTab] = useState<Tab>("dashboard");
   const [applicationsRevision, setApplicationsRevision] = useState(0);
-  const [selection, select] = useState<Selection>();
-  function open(selection: Selection) { select(selection); setTab("sessions"); }
+  const [journal, setJournal] = useState<{ selection: Selection; revision: number }>();
+  function open(selection: Selection) {
+    setJournal(current => ({ selection, revision: (current?.revision ?? 0) + 1 }));
+    setTab("sessions");
+  }
   const [closeDialogOpen, setCloseDialogOpen] = useState(false);
   const [rememberCloseChoice, setRememberCloseChoice] = useState(true);
   const [closing, setClosing] = useState(false);
   const [closeError, setCloseError] = useState<string | null>(null);
-  const { settings, saveSettings } = useAppSettings();
+  const { saveSettings } = useAppSettings();
 
   const tabs: { id: Tab; label: string; icon: LucideIcon }[] = [
     { id: "dashboard", label: "Главная", icon: LayoutDashboard },
@@ -83,10 +86,7 @@ function AppShell() {
     setCloseError(null);
     try {
       if (rememberCloseChoice) {
-        if (!settings) {
-          throw new Error("Настройки ещё не загружены. Повторите попытку или отключите запоминание выбора.");
-        }
-        await saveSettings({ ...settings, closeBehavior: behavior });
+        await saveSettings({ closeBehavior: behavior });
       }
 
       if (behavior === "minimizeToTray") {
@@ -97,7 +97,7 @@ function AppShell() {
         await invoke("exit_app");
       }
     } catch (error) {
-      setCloseError(error instanceof Error ? error.message : "Не удалось выполнить выбранное действие.");
+      setCloseError(error instanceof Error ? error.message : typeof error === "string" ? error : "Не удалось выполнить выбранное действие.");
       setClosing(false);
     }
   }
@@ -125,7 +125,7 @@ function AppShell() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => { select(undefined); setTab(item.id); }}
+                  onClick={() => { setJournal(undefined); setTab(item.id); }}
                   aria-current={tab === item.id ? "page" : undefined}
                   aria-label={item.label}
                   title={item.label}
@@ -161,12 +161,12 @@ function AppShell() {
 
           <div className="app-page-content">
             <NewApplications
-              openGroups={() => { select(undefined); setTab("groups"); }}
+              openGroups={() => { setJournal(undefined); setTab("groups"); }}
               onAssigned={() => setApplicationsRevision((value) => value + 1)}
             />
             {tab === "groups" && <GroupsPage applicationsRevision={applicationsRevision} />}
             {tab === "dashboard" && <DashboardPage applicationsRevision={applicationsRevision} open={open} />}
-            {tab === "sessions" && <SessionsPage key={JSON.stringify(selection)} applicationsRevision={applicationsRevision} selection={selection} />}
+            {tab === "sessions" && <SessionsPage key={journal?.revision} applicationsRevision={applicationsRevision} selection={journal?.selection} />}
             {tab === "settings" && <SettingsPage />}
             {tab === "about" && <AboutPage />}
           </div>

@@ -12,6 +12,7 @@ public class SessionConfiguration : IEntityTypeConfiguration<Session>
         b.Property(x => x.StartedAt).IsRequired();
         b.Property(x => x.LastHeartbeatAt).IsRequired();
         b.Property(x => x.ProcessName).IsRequired().HasMaxLength(256);
+        b.Property(x => x.BrowserFallbackProcessName).HasMaxLength(256);
         b.Property(x => x.DisplayName).HasMaxLength(512);
         b.Property(x => x.Id).ValueGeneratedNever();
 

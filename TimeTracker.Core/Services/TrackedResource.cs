@@ -4,6 +4,13 @@ public static class TrackedResource
 {
     public const string WebsitePrefix = "website:";
 
+    public static bool IsKnownBrowser(string processName) =>
+        processName is "chrome" or "msedge" or "firefox" or "browser" or "yandex" or
+            "opera" or "opera_gx" or "brave" or "vivaldi" or "arc" or "waterfox" or
+            "librewolf" or "tor" or "floorp" or "zen" or "sidekick" or "maxthon" or
+            "avastbrowser" or "chromium" or "iexplore" or "palemoon" or "thorium" or
+            "iridium" or "coc_coc";
+
     public static bool IsWebsite(string resourceName) =>
         resourceName.StartsWith(WebsitePrefix, StringComparison.OrdinalIgnoreCase);
 

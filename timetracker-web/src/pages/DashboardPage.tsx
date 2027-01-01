@@ -295,7 +295,7 @@ export function DashboardPage({ open, applicationsRevision }: { open: (selection
                             <CardContent className="max-h-80 space-y-1 overflow-auto">
                                 {!visibleGroups.length && <p className="rounded-xl bg-muted/40 p-4 text-sm text-muted-foreground">Нет выбранных записей</p>}
                                 {visibleGroups.flatMap(g => Object.entries(g.apps).map(([name, seconds]) => ({ g, name, seconds })))
-                                    .sort((a,b) => b.seconds - a.seconds).map(({ g, name, seconds }) => <button key={name}
+                                    .sort((a,b) => b.seconds - a.seconds).map(({ g, name, seconds }) => <button key={`${g.groupId}/${name}`}
                                         onClick={() => open({ day: stats.from, groups: [g.groupId], resource: name })}
                                         className="block w-full cursor-pointer rounded-xl p-3 text-left transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring">
                                         <span className="flex justify-between gap-3 text-sm"><span className="min-w-0 break-all font-medium">{name.startsWith("website:") ? name.slice(8) : stats.processDisplayNames[name] || name}</span><span className="shrink-0 text-muted-foreground tabular-nums">{formatDuration(seconds)} ↗</span></span>

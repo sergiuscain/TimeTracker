@@ -10,21 +10,15 @@ import { Input } from "@/components/ui/input";
 
 export function SettingsPage() {
     const { settings, loading, error, saveSettings } = useAppSettings();
-    const [draft, setDraft] = useState<AppSettings | null>(null);
+    const [draft, setDraft] = useState<Partial<AppSettings>>({});
     const [saving, setSaving] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
     const [saved, setSaved] = useState(false);
 
     const updateAutostart = useCallback(async (enabled: boolean) => {
-        if (!settings) {
-            throw new Error("Настройки ещё не загружены.");
-        }
-
-        const currentSettings = settings;
-        setDraft((current) => ({ ...(current ?? currentSettings), launchAtStartup: enabled }));
         setSaved(false);
-        await saveSettings({ ...currentSettings, launchAtStartup: enabled });
-    }, [settings, saveSettings]);
+        await saveSettings({ launchAtStartup: enabled });
+    }, [saveSettings]);
 
     if (loading && !settings) {
         return <div className="mx-auto max-w-4xl p-8 text-muted-foreground">Загрузка настроек…</div>;
@@ -41,11 +35,10 @@ export function SettingsPage() {
         );
     }
 
-    const currentSettings = settings;
-    const values = draft ?? currentSettings;
+    const values = { ...settings, ...draft };
 
     function updateDraft(patch: Partial<AppSettings>) {
-        setDraft((current) => ({ ...(current ?? currentSettings), ...patch }));
+        setDraft((current) => ({ ...current, ...patch }));
         setSaved(false);
         setSaveError(null);
     }
@@ -57,8 +50,8 @@ export function SettingsPage() {
         setSaveError(null);
 
         try {
-            await saveSettings(values);
-            setDraft(null);
+            if (Object.keys(draft).length) await saveSettings(draft);
+            setDraft({});
             setSaved(true);
         } catch (saveError) {
             const message = saveError instanceof Error
@@ -163,11 +156,26 @@ export function SettingsPage() {
                         <label className="space-y-2 text-sm font-medium sm:col-span-2">Браузеры
                             <select className="theme-select h-10 w-full rounded-lg px-3" value={values.browserFallback ? "browser" : "sites"}
                                 onChange={e => updateDraft({ browserFallback: e.target.value === "browser" })}>
-                                <option value="sites">Только выбранные сайты</option>
-                                <option value="browser">Остальное время — выбранному браузеру без адреса</option>
+                                <option value="sites">Учитывать время по правилам сайтов</option>
+                                <option value="browser">Остальное время — по правилу браузера</option>
                             </select>
-                            <span className="block text-xs text-muted-foreground">Во втором режиме добавьте сам браузер в группу. Правило сайта всегда важнее.</span>
+                            <span className="block text-xs font-normal text-muted-foreground">Добавьте браузер в группу, чтобы во втором режиме учитывать время на сайтах без правила или с недоступным адресом.</span>
                         </label>
+                        <div className="space-y-1.5 sm:col-span-2">
+                            <label className="flex items-center gap-2 text-sm font-medium">
+                                <input
+                                    type="checkbox"
+                                    className="size-4 shrink-0 accent-primary"
+                                    checked={values.journalUntrackedDomains}
+                                    aria-describedby="journal-untracked-domains-help"
+                                    onChange={event => updateDraft({ journalUntrackedDomains: event.target.checked })}
+                                />
+                                Записывать домены сайтов без правила
+                            </label>
+                            <p id="journal-untracked-domains-help" className="text-xs text-muted-foreground">
+                                После сохранения настройки распознанные домены будут записываться в локальный журнал и попадать в резервные копии вместе с сессиями. В журнале можно назначить сессии группу. При отключении ранее записанные сессии сохранятся.
+                            </p>
+                        </div>
                         <label className="space-y-2 text-sm font-medium" htmlFor="grace-period">
                             Пауза перед завершением сессии, секунд
                             <Input
@@ -195,7 +203,7 @@ export function SettingsPage() {
                                 }
                             />
                             <span className="block text-xs font-normal text-muted-foreground">
-                                Сессии короче этого значения не сохраняются.
+                                Короткие сессии сохраняются при ручном назначении группы или завершении.
                             </span>
                         </label>
                     </CardContent>
